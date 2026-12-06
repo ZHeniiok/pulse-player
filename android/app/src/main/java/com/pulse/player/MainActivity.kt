@@ -1,0 +1,184 @@
+package com.pulse.player
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.pulse.player.ui.components.MiniPlayer
+import com.pulse.player.ui.screens.HomeScreen
+import com.pulse.player.ui.screens.NowPlayingScreen
+import com.pulse.player.ui.screens.PulseTab
+import com.pulse.player.ui.theme.PulsePlayerTheme
+import com.pulse.player.ui.theme.rememberArtworkPalette
+import kotlinx.coroutines.flow.MutableStateFlow
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: PulseViewModel by viewModels()
+    private val activeTabFlow = MutableStateFlow(PulseTab.MUSIC)
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* granted or declined */ }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        requestNotificationPermissionIfNeeded()
+        handleIncomingIntent(intent)
+
+        setContent {
+            PulsePlayerTheme {
+                val tracks by viewModel.filteredTracks.collectAsState()
+                val downloads by viewModel.downloads.collectAsState()
+                val searchResults by viewModel.searchResults.collectAsState()
+                val isSearching by viewModel.isSearching.collectAsState()
+                val playbackState by viewModel.playbackState.collectAsState()
+                val currentTrack by viewModel.currentTrack.collectAsState()
+                val searchQuery by viewModel.searchQuery.collectAsState()
+                val onlyFavorites by viewModel.onlyFavorites.collectAsState()
+                val engineReady by viewModel.engineReady.collectAsState()
+                val isUpdatingEngine by viewModel.isUpdatingEngine.collectAsState()
+                val toastMessage by viewModel.toastMessage.collectAsState()
+                val syncState by viewModel.syncState.collectAsState()
+                val selectedTab by activeTabFlow.collectAsState()
+
+                var showNowPlaying by rememberSaveable { mutableStateOf(false) }
+                val palette = rememberArtworkPalette(currentTrack?.artworkPath)
+
+                LaunchedEffect(toastMessage) {
+                    toastMessage?.let {
+                        Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show()
+                        viewModel.clearToast()
+                    }
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    HomeScreen(
+                        selectedTab = selectedTab,
+                        onSelectTab = { activeTabFlow.value = it },
+                        tracks = tracks,
+                        downloads = downloads,
+                        searchResults = searchResults,
+                        isSearching = isSearching,
+                        playbackState = playbackState,
+                        palette = palette,
+                        searchQuery = searchQuery,
+                        onlyFavorites = onlyFavorites,
+                        engineReady = engineReady,
+                        isUpdatingEngine = isUpdatingEngine,
+                        storageFormatted = viewModel.getStorageFormatted(),
+                        syncState = syncState,
+                        onSearchChange = viewModel::setSearchQuery,
+                        onToggleOnlyFavorites = viewModel::toggleOnlyFavorites,
+                        onDownloadUrl = viewModel::submitQueryOrUrl,
+                        onSelectSearchResult = { item ->
+                            viewModel.enqueueDownload(item.url)
+                        },
+                        onClearSearchResults = viewModel::clearSearchResults,
+                        onDismissDownload = viewModel::dismissDownloadTask,
+                        onPlayTrack = { track ->
+                            viewModel.playTrack(track)
+                        },
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onDeleteTrack = viewModel::deleteTrack,
+                        onUpdateEngine = viewModel::updateYtDlp,
+                        onSyncAuth = viewModel::syncAuth,
+                        onSyncLogout = viewModel::syncLogout,
+                        onSyncNow = viewModel::syncNow,
+                        hasMiniPlayer = currentTrack != null
+                    )
+
+                    // Floating Mini-Player positioned neatly above the Bottom Nav Bar
+                    val activeTrack = currentTrack
+                    if (activeTrack != null && !showNowPlaying) {
+                        MiniPlayer(
+                            track = activeTrack,
+                            playbackState = playbackState,
+                            palette = palette,
+                            onClick = { showNowPlaying = true },
+                            onPlayPause = { viewModel.playerController.togglePlayPause() },
+                            onNext = { viewModel.playerController.skipNext() },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 72.dp)
+                        )
+                    }
+
+                    // Full-screen Now Playing overlay (opaque blurred artwork backdrop)
+                    AnimatedVisibility(
+                        visible = showNowPlaying && activeTrack != null,
+                        enter = slideInVertically(initialOffsetY = { it }),
+                        exit = slideOutVertically(targetOffsetY = { it })
+                    ) {
+                        if (activeTrack != null) {
+                            NowPlayingScreen(
+                                track = activeTrack,
+                                playbackState = playbackState,
+                                palette = palette,
+                                onDismiss = { showNowPlaying = false },
+                                onPlayPause = { viewModel.playerController.togglePlayPause() },
+                                onNext = { viewModel.playerController.skipNext() },
+                                onPrevious = { viewModel.playerController.skipPrevious() },
+                                onSeek = { viewModel.playerController.seekTo(it) },
+                                onToggleFavorite = { viewModel.toggleFavorite(activeTrack.id) },
+                                onToggleShuffle = { viewModel.playerController.toggleShuffle() },
+                                onCycleRepeat = { viewModel.playerController.cycleRepeatMode() }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!sharedText.isNullOrBlank()) {
+                activeTabFlow.value = PulseTab.DOWNLOADS
+                viewModel.enqueueDownload(sharedText)
+            }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}

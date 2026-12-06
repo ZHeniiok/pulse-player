@@ -1,0 +1,19 @@
+{
+  "name": "pulse-player-pc",
+  "version": "1.0.0",
+  "description": "Pulse Player Desktop with Account Sync for Android",
+  "main": "electron-main.mjs",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "server": "node server.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ffmpeg-static": "^5.2.0",
+    "multer": "^1.4.5-lts.1"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1"
+  }
+}

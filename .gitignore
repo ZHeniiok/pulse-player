@@ -1,0 +1,23 @@
+# Android build & local config
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+*.iml
+.idea/
+
+# PC dependencies, user data, binaries & launchers
+pc/node_modules/
+pc/data/
+pc/bin/
+pc/*.exe
+pc/*.lnk
+pc/*.bat
+
+# Release artifacts (uploaded to GitHub Releases, not tracked in git)
+release-assets/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log

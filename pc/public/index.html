@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pulse Player</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Custom Electron Titlebar -->
+  <header class="titlebar">
+    <div class="titlebar-brand">
+      <div class="brand-icon">
+        <span></span><span></span><span></span>
+      </div>
+      <span class="brand-title">Pulse Player</span>
+      <span class="brand-tag">PC</span>
+    </div>
+    <div class="titlebar-controls">
+      <button id="btn-min" title="Згорнути">─</button>
+      <button id="btn-close" class="close" title="Закрити">✕</button>
+    </div>
+  </header>
+
+  <!-- Auth Overlay -->
+  <div id="auth-overlay" class="auth-overlay hidden">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <div class="brand-icon large"><span></span><span></span><span></span></div>
+        <h1>Pulse Player</h1>
+        <p>Синхронізуй свою музику між ПК та телефоном</p>
+      </div>
+      <div class="auth-tabs three">
+        <button id="tab-login" class="active">Увійти</button>
+        <button id="tab-register">Створити</button>
+        <button id="tab-reset">Пароль</button>
+      </div>
+      <div id="saved-accounts" class="saved-accounts hidden"></div>
+      <form id="auth-form">
+        <input id="auth-username" type="text" placeholder="Логін (латиницею, напр. zheniiok)" required autocomplete="username" />
+        <input id="auth-password" type="password" placeholder="Пароль (мін. 4 символи)" required autocomplete="current-password" />
+        <div id="auth-error" class="auth-error hidden"></div>
+        <button id="auth-submit" type="submit" class="btn-gradient">Увійти</button>
+        <button id="auth-cancel" type="button" class="btn-soft hidden">Скасувати</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="music">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </span>
+          <span>Музика</span>
+          <span id="nav-count-music" class="nav-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="favorites">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </span>
+          <span>Улюблені</span>
+        </button>
+        <button class="nav-item" data-view="downloads">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </span>
+          <span>Завантаження</span>
+          <span id="nav-count-downloads" class="nav-badge pink hidden">0</span>
+        </button>
+        <button class="nav-item" data-view="sync">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          </span>
+          <span>Синхронізація</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="account-pill">
+          <div id="account-avatar" class="avatar">U</div>
+          <div class="account-meta">
+            <div id="account-name" class="account-name">Гість</div>
+            <div class="account-status"><span class="dot"></span> Сервер активний</div>
+          </div>
+          <button id="btn-switch-acc" class="icon-btn" title="Змінити акаунт / пароль">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+          <button id="btn-logout" class="icon-btn" title="Вийти">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- MUSIC / FAVORITES VIEW -->
+      <section id="view-music" class="view active">
+        <div class="view-header">
+          <h2 id="music-heading">Моя музика</h2>
+          <div class="search-wrap">
+            <input id="search-input" type="text" placeholder="Пошук треку або виконавця..." />
+          </div>
+        </div>
+        <div id="track-list" class="track-list"></div>
+      </section>
+
+      <!-- DOWNLOADS VIEW -->
+      <section id="view-downloads" class="view">
+        <div class="view-header">
+          <h2>Завантаження</h2>
+        </div>
+
+        <div class="download-box">
+          <h3>Знайти або завантажити трек</h3>
+          <p class="muted">Введи назву треку (покаже 5 варіантів із тривалістю) або встав посилання Spotify • SoundCloud • YouTube Music</p>
+          <div class="download-row">
+            <input id="download-url" type="text" placeholder="Назва треку або посилання..." />
+            <button id="btn-download" class="btn-gradient">Знайти</button>
+          </div>
+        </div>
+
+        <div id="search-results-wrap" class="hidden">
+          <div class="search-res-head">
+            <h3 class="section-subtitle" style="margin:0">Результати пошуку</h3>
+            <button id="btn-clear-search" class="btn-soft">Очистити</button>
+          </div>
+          <div id="search-results-list" class="downloads-list" style="margin-bottom:20px"></div>
+        </div>
+
+        <h3 class="section-subtitle">Черга завантажень</h3>
+        <div id="downloads-list" class="downloads-list"></div>
+      </section>
+
+      <!-- SYNC VIEW -->
+      <section id="view-sync" class="view">
+        <div class="view-header">
+          <h2>Синхронізація з телефоном</h2>
+        </div>
+
+        <div class="sync-card">
+          <div class="sync-badge">Wi-Fi LAN Sync • Без лімітів</div>
+          <h3>Підключи Pulse Player на телефоні</h3>
+          <p class="muted">
+            Відкрий <b>Налаштування → Акаунт і синхронізація</b> в Pulse Player на телефоні, введи адресу цього ПК та свій логін/пароль:
+          </p>
+
+          <div class="sync-info-grid">
+            <div class="sync-field">
+              <label>Адреса сервера ПК</label>
+              <div class="copy-row">
+                <code id="sync-url">http://192.168.1.9:8787</code>
+                <button id="btn-copy-url" class="btn-soft">Копіювати</button>
+              </div>
+            </div>
+            <div class="sync-field">
+              <label>Твій акаунт</label>
+              <code id="sync-username">—</code>
+            </div>
+            <div class="sync-field">
+              <label>Треків у бібліотеці</label>
+              <code id="sync-track-count">0</code>
+            </div>
+          </div>
+
+          <div class="sync-tip">
+            Усі треки, завантажені на телефоні чи на ПК, автоматично підтягуються в обидва боки разом з обкладинками та «Улюбленими».
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Bottom Player Bar -->
+  <footer id="player-bar" class="player-bar">
+    <div id="player-track-click" class="player-left">
+      <div id="bar-art" class="art-thumb">
+        <svg class="art-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      </div>
+      <div class="bar-meta">
+        <div id="bar-title" class="bar-title">Обери трек</div>
+        <div id="bar-artist" class="bar-artist">Pulse Player</div>
+      </div>
+      <button id="bar-fav" class="icon-btn" title="Улюблене"></button>
+    </div>
+
+    <div class="player-center">
+      <div class="controls-row">
+        <button id="btn-shuffle" class="ctrl-btn" title="Перемішати">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
+        <button id="btn-prev" class="ctrl-btn" title="Попередній">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+        </button>
+        <button id="btn-play" class="play-btn" title="Грати / Пауза"></button>
+        <button id="btn-next" class="ctrl-btn" title="Наступний">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <button id="btn-repeat" class="ctrl-btn" title="Повтор"></button>
+      </div>
+      <div class="seek-row">
+        <span id="time-current">0:00</span>
+        <input id="seek-slider" type="range" min="0" max="1000" value="0" />
+        <span id="time-total">0:00</span>
+      </div>
+    </div>
+
+    <div class="player-right">
+      <span class="vol-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </span>
+      <input id="volume-slider" type="range" min="0" max="100" value="85" />
+      <button id="btn-expand" class="icon-btn" title="Повноекранний плеєр">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Full-Screen Blurred Now Playing Overlay -->
+  <div id="now-playing" class="now-playing hidden">
+    <div id="np-backdrop" class="np-backdrop"></div>
+    <div class="np-scrim"></div>
+    <div class="np-content">
+      <div class="np-top">
+        <button id="np-close" class="icon-btn large" title="Згорнути">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="np-label">
+          <span>ЗАРАЗ ГРАЄ</span>
+          <span id="np-source" class="source-pill">Pulse</span>
+        </div>
+        <div style="width:42px"></div>
+      </div>
+
+      <div id="np-art-wrap" class="np-art-wrap">
+        <div id="np-art" class="np-art"></div>
+      </div>
+
+      <div class="np-info">
+        <div>
+          <div id="np-title" class="np-title">—</div>
+          <div id="np-artist" class="np-artist">—</div>
+        </div>
+        <button id="np-fav" class="icon-btn large" title="Улюблене"></button>
+      </div>
+
+      <div class="np-seek">
+        <input id="np-slider" type="range" min="0" max="1000" value="0" />
+        <div class="np-times">
+          <span id="np-current">0:00</span>
+          <span id="np-total">0:00</span>
+        </div>
+      </div>
+
+      <div class="np-controls">
+        <button id="np-shuffle" class="ctrl-btn large" title="Перемішати">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
+        <button id="np-prev" class="ctrl-btn large" title="Попередній">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+        </button>
+        <button id="np-play" class="play-btn xlarge" title="Грати / Пауза"></button>
+        <button id="np-next" class="ctrl-btn large" title="Наступний">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <button id="np-repeat" class="ctrl-btn large" title="Повтор"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <audio id="audio-el" preload="metadata"></audio>
+  <script src="app.js"></script>
+</body>
+</html>
