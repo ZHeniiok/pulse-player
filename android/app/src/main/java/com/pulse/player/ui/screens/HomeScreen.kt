@@ -828,7 +828,7 @@ fun HomeScreen(
                         .padding(14.dp)
                 ) {
                     Text(
-                        text = "ColorOS 16 Dynamic Island: увімкни сповіщення для Pulse Player у системних налаштуваннях, щоб пілюля (Live Alerts) автоматично показувала обкладинку та керування треком.",
+                        text = "Dynamic Island / Live Capsule: підтримуються ColorOS, OxygenOS, Realme UI (Live Alerts), HyperOS (HyperIsland), Samsung One UI (Now Bar), OriginOS (Atomic Island), MagicOS (Magic Capsule) та Android 16. Просто дозволь сповіщення для Pulse Player.",
                         color = PulseTextSecondary,
                         fontSize = 12.sp,
                         lineHeight = 18.sp

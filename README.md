@@ -1,13 +1,20 @@
 # Pulse Player
 
-**Pulse Player** — автономний музичний плеєр для **Android** та **Windows (PC)** із підтримкою **Dynamic Island (Live Alerts / Fluid Cloud) на ColorOS 16**, вбудованим завантаженням треків за посиланнями або назвою та двосторонньою **Wi-Fi синхронізацією акаунта** між ПК і телефоном.
+**Pulse Player** — автономний музичний плеєр для **Android** та **Windows (PC)** із універсальною підтримкою **Dynamic Island / Live Alerts / Now Bar / HyperIsland / Magic Capsule** на всіх сучасних Android-оболонках, вбудованим завантаженням треків за посиланнями або назвою та двосторонньою **Wi-Fi синхронізацією акаунта** між ПК і телефоном.
 
 ---
 
 ## Основні можливості
 
 ### Android (`/android`)
-- **Dynamic Island (ColorOS 16 Live Alerts / Fluid Cloud)**: нативна інтеграція через `AndroidX Media3` (`MediaSessionService`) із відображенням обкладинки треку, назви, виконавця та керуванням у системній пілюлі.
+- **Універсальна підтримка Dynamic Island / Live Capsule**:
+  - **ColorOS / OxygenOS / Realme UI** (Live Alerts / Fluid Cloud)
+  - **Xiaomi HyperOS** (HyperIsland / Dynamic Notch)
+  - **Samsung One UI 7+** (Now Bar)
+  - **vivo / iQOO OriginOS** (Atomic Island)
+  - **Honor MagicOS** (Magic Capsule)
+  - **Android 16+** (Live Updates / `POST_PROMOTED_NOTIFICATIONS`) та сторонні додатки типу *dynamicSpot*
+  - Реалізовано через `AndroidX Media3` (`MediaSessionService`, виділена монохромна векторна іконка сповіщень `ic_pulse_notification`, `MediaButtonReceiver` та передача обкладинки у `MediaMetadata`).
 - **Автономне завантаження прямо на телефоні** (`youtubedl-android` + `ffmpeg`):
   - **Пошук за назвою**: введи назву треку — плеєр покаже **5 варіантів** з обкладинкою, виконавцем та тривалістю треку.
   - **Spotify**: завантаження без API-ключів (витягує метадані та HD-обкладинку, підтягує аудіо).
@@ -28,7 +35,7 @@
 ## Швидкий старт
 
 ### Android
-1. Завантаж готовий `PulsePlayer-v1.0.0-arm64.apk` зі сторінки **Releases** (або збери самостійно: `cd android && ./gradlew assembleDebug`).
+1. Завантаж готовий `PulsePlayer-v1.1.0-arm64.apk` зі сторінки **Releases** (або збери самостійно: `cd android && ./gradlew assembleDebug`).
 2. Встанови APK на телефон і **дозволь сповіщення** при першому запуску (потрібно для Dynamic Island / Live Alerts).
 
 ### Windows PC
