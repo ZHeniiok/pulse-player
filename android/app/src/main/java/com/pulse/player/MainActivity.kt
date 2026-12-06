@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
                 val isUpdatingEngine by viewModel.isUpdatingEngine.collectAsState()
                 val toastMessage by viewModel.toastMessage.collectAsState()
                 val syncState by viewModel.syncState.collectAsState()
+                val language by viewModel.language.collectAsState()
                 val selectedTab by activeTabFlow.collectAsState()
 
                 var showNowPlaying by rememberSaveable { mutableStateOf(false) }
@@ -80,6 +81,8 @@ class MainActivity : ComponentActivity() {
                     HomeScreen(
                         selectedTab = selectedTab,
                         onSelectTab = { activeTabFlow.value = it },
+                        language = language,
+                        onSelectLanguage = viewModel::setLanguage,
                         tracks = tracks,
                         downloads = downloads,
                         searchResults = searchResults,

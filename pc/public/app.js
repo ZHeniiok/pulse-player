@@ -1,4 +1,78 @@
+const I18N = {
+  en: {
+    music: "Music", favorites: "Favorites", downloads: "Downloads", sync: "Sync",
+    myMusic: "My Music", favTracks: "Favorite Tracks", searchPlaceholder: "Search track or artist...",
+    findOrDownload: "Find or download track",
+    sourcesHint: "Enter track name (shows 5 results with duration) or paste Spotify • SoundCloud • YouTube Music link",
+    queryPlaceholder: "Track name or link...", searchBtn: "Search",
+    searchResults: "Search Results", clear: "Clear", queue: "Download Queue",
+    syncTitle: "Phone Sync", syncHeading: "Connect Pulse Player on your phone",
+    serverAddr: "PC Server Address", yourAccount: "Your Account", tracksCount: "Tracks in Library",
+    copy: "Copy", serverActive: "Server active", nowPlaying: "NOW PLAYING",
+    selectTrack: "Select a track", emptyQueue: "Download queue is empty",
+    emptyFav: "No favorite tracks yet", emptyLib: "Library is empty — download a track or sync with your phone!",
+    login: "Sign In", create: "Register", password: "Password", download: "Download"
+  },
+  ru: {
+    music: "Музыка", favorites: "Избранное", downloads: "Загрузки", sync: "Синхронизация",
+    myMusic: "Моя музыка", favTracks: "Избранные треки", searchPlaceholder: "Поиск трека или исполнителя...",
+    findOrDownload: "Найти или скачать трек",
+    sourcesHint: "Введи название трека (покажет 5 вариантов с длительностью) или вставь ссылку Spotify • SoundCloud • YouTube Music",
+    queryPlaceholder: "Название трека или ссылка...", searchBtn: "Найти",
+    searchResults: "Результаты поиска", clear: "Очистить", queue: "Очередь загрузок",
+    syncTitle: "Синхронизация с телефоном", syncHeading: "Подключи Pulse Player на телефоне",
+    serverAddr: "Адрес сервера ПК", yourAccount: "Твой аккаунт", tracksCount: "Треков в библиотеке",
+    copy: "Копировать", serverActive: "Сервер активен", nowPlaying: "СЕЙЧАС ИГРАЕТ",
+    selectTrack: "Выбери трек", emptyQueue: "Очередь загрузок пуста",
+    emptyFav: "Пока нет избранных треков", emptyLib: "Библиотека пуста — скачай трек или синхронизируйся с телефоном!",
+    login: "Войти", create: "Создать", password: "Пароль", download: "Скачать"
+  },
+  es: {
+    music: "Música", favorites: "Favoritos", downloads: "Descargas", sync: "Sincronización",
+    myMusic: "Mi Música", favTracks: "Canciones favoritas", searchPlaceholder: "Buscar canción o artista...",
+    findOrDownload: "Buscar o descargar",
+    sourcesHint: "Escribe el nombre (5 resultados con duración) o pega un enlace de Spotify • SoundCloud • YouTube Music",
+    queryPlaceholder: "Nombre de canción o enlace...", searchBtn: "Buscar",
+    searchResults: "Resultados", clear: "Limpiar", queue: "Cola de descargas",
+    syncTitle: "Sincronizar con teléfono", syncHeading: "Conecta Pulse Player en tu teléfono",
+    serverAddr: "Dirección del PC", yourAccount: "Tu cuenta", tracksCount: "Pistas en biblioteca",
+    copy: "Copiar", serverActive: "Servidor activo", nowPlaying: "REPRODUCIENDO",
+    selectTrack: "Elige una canción", emptyQueue: "Cola de descargas vacía",
+    emptyFav: "Sin favoritos aún", emptyLib: "Biblioteca vacía — descarga un tema o sincroniza tu teléfono!",
+    login: "Entrar", create: "Crear", password: "Clave", download: "Descargar"
+  },
+  de: {
+    music: "Musik", favorites: "Favoriten", downloads: "Downloads", sync: "Sync",
+    myMusic: "Meine Musik", favTracks: "Lieblingstitel", searchPlaceholder: "Titel oder Künstler suchen...",
+    findOrDownload: "Titel suchen oder laden",
+    sourcesHint: "Titelname eingeben (5 Treffer mit Dauer) oder Spotify • SoundCloud • YouTube Music Link einfügen",
+    queryPlaceholder: "Titelname oder Link...", searchBtn: "Suchen",
+    searchResults: "Suchergebnisse", clear: "Leeren", queue: "Download-Warteschlange",
+    syncTitle: "Handy-Synchronisierung", syncHeading: "Pulse Player auf dem Handy verbinden",
+    serverAddr: "PC-Serveradresse", yourAccount: "Dein Konto", tracksCount: "Titel in Bibliothek",
+    copy: "Kopieren", serverActive: "Server aktiv", nowPlaying: "AKTUELLER TITEL",
+    selectTrack: "Titel auswählen", emptyQueue: "Warteschlange ist leer",
+    emptyFav: "Noch keine Favoriten", emptyLib: "Bibliothek ist leer — lade einen Titel oder synchronisiere!",
+    login: "Anmelden", create: "Neu", password: "Passwort", download: "Laden"
+  },
+  fr: {
+    music: "Musique", favorites: "Favoris", downloads: "Téléchargements", sync: "Synchro",
+    myMusic: "Ma Musique", favTracks: "Titres favoris", searchPlaceholder: "Rechercher un titre ou artiste...",
+    findOrDownload: "Chercher ou télécharger",
+    sourcesHint: "Entrez un titre (5 résultats avec durée) ou collez un lien Spotify • SoundCloud • YouTube Music",
+    queryPlaceholder: "Nom du titre ou lien...", searchBtn: "Chercher",
+    searchResults: "Résultats", clear: "Effacer", queue: "File de téléchargement",
+    syncTitle: "Synchro téléphone", syncHeading: "Connectez Pulse Player sur votre téléphone",
+    serverAddr: "Adresse du PC", yourAccount: "Votre compte", tracksCount: "Titres en bibliothèque",
+    copy: "Copier", serverActive: "Serveur actif", nowPlaying: "EN LECTURE",
+    selectTrack: "Choisir un titre", emptyQueue: "File de téléchargement vide",
+    emptyFav: "Aucun favori pour l'instant", emptyLib: "Bibliothèque vide — téléchargez un titre ou synchronisez !",
+    login: "Connexion", create: "Créer", password: "Mot de passe", download: "Télécharger"
+  }
+};
+
 const state = {
+  lang: localStorage.getItem("pulse_lang") || "en",
   token: localStorage.getItem("pulse_token") || "",
   username: localStorage.getItem("pulse_username") || "",
   authMode: "login",
@@ -32,6 +106,47 @@ document.getElementById("np-fav").innerHTML = ICONS.heartOutline;
 document.getElementById("btn-repeat").innerHTML = ICONS.repeat;
 document.getElementById("np-repeat").innerHTML = ICONS.repeat;
 document.getElementById("np-art").innerHTML = ICONS.musicNote;
+
+function t(key) {
+  return (I18N[state.lang] || I18N.en)[key] || I18N.en[key] || key;
+}
+
+function applyLanguage() {
+  const sel = document.getElementById("lang-select");
+  if (sel) sel.value = state.lang;
+  const navMap = { music: t("music"), favorites: t("favorites"), downloads: t("downloads"), sync: t("sync") };
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    const v = btn.dataset.view;
+    const spans = btn.querySelectorAll("span");
+    if (spans[1] && navMap[v]) spans[1].textContent = navMap[v];
+  });
+  document.getElementById("music-heading").textContent = state.view === "favorites" ? t("favTracks") : t("myMusic");
+  document.getElementById("search-input").placeholder = t("searchPlaceholder");
+  document.querySelector("#view-downloads .view-header h2").textContent = t("downloads");
+  document.querySelector(".download-box h3").textContent = t("findOrDownload");
+  document.querySelector(".download-box .muted").textContent = t("sourcesHint");
+  document.getElementById("download-url").placeholder = t("queryPlaceholder");
+  document.getElementById("btn-download").textContent = t("searchBtn");
+  document.getElementById("btn-clear-search").textContent = t("clear");
+  document.querySelector("#view-sync .view-header h2").textContent = t("syncTitle");
+  document.querySelector(".sync-card h3").textContent = t("syncHeading");
+  document.getElementById("btn-copy-url").textContent = t("copy");
+  document.querySelector(".np-label span").textContent = t("nowPlaying");
+  document.getElementById("tab-login").textContent = t("login");
+  document.getElementById("tab-register").textContent = t("create");
+  document.getElementById("tab-reset").textContent = t("password");
+  if (!getCurrentTrack()) {
+    document.getElementById("bar-title").textContent = t("selectTrack");
+  }
+  renderTracks();
+  renderDownloads();
+}
+
+document.getElementById("lang-select").onchange = (e) => {
+  state.lang = e.target.value;
+  localStorage.setItem("pulse_lang", state.lang);
+  applyLanguage();
+};
 
 const audio = document.getElementById("audio-el");
 audio.volume = 0.85;
@@ -667,6 +782,7 @@ async function refreshAll() {
     openAuthOverlay("login", false);
   }
 
+  applyLanguage();
   setInterval(() => {
     if (state.token) {
       pollDownloads();

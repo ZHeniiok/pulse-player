@@ -41,8 +41,13 @@ import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.pulse.player.download.SearchResultItem
 import com.pulse.player.sync.SyncUiState
+import com.pulse.player.ui.i18n.AppLanguage
+import com.pulse.player.ui.i18n.PulseStrings
+import com.pulse.player.ui.i18n.stringsFor
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -97,11 +102,13 @@ enum class PulseTab(val label: String, val icon: ImageVector) {
     DOWNLOADS("Завантаження", Icons.Rounded.Download)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     selectedTab: PulseTab,
     onSelectTab: (PulseTab) -> Unit,
+    language: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
     tracks: List<Track>,
     downloads: List<DownloadTask>,
     searchResults: List<SearchResultItem>,
@@ -132,6 +139,7 @@ fun HomeScreen(
     var linkInput by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val str = remember(language) { stringsFor(language) }
 
     val activeDownloadCount = downloads.count {
         it.state == DownloadState.QUEUED ||
@@ -208,7 +216,7 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (engineReady) "Готовий до завантажень" else "Запуск рушія...",
+                                    text = if (engineReady) str.engineReady else str.engineStarting,
                                     color = PulseTextSecondary,
                                     fontSize = 12.sp
                                 )
@@ -260,7 +268,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Моя музика (${tracks.size})",
+                                text = "${str.myMusic} (${tracks.size})",
                                 color = PulseTextPrimary,
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold
@@ -269,7 +277,7 @@ fun HomeScreen(
                             FilterChip(
                                 selected = onlyFavorites,
                                 onClick = onToggleOnlyFavorites,
-                                label = { Text("Улюблені", fontSize = 13.sp) },
+                                label = { Text(str.favorites, fontSize = 13.sp) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (onlyFavorites) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -290,7 +298,7 @@ fun HomeScreen(
                                 value = searchQuery,
                                 onValueChange = onSearchChange,
                                 placeholder = {
-                                    Text("Пошук треку або виконавця...", color = PulseTextSecondary, fontSize = 14.sp)
+                                    Text(str.searchTracksPlaceholder, color = PulseTextSecondary, fontSize = 14.sp)
                                 },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Search, contentDescription = null, tint = PulseTextSecondary)
@@ -342,14 +350,14 @@ fun HomeScreen(
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
-                                text = if (onlyFavorites) "Немає улюблених треків" else "Бібліотека поки порожня",
+                                text = if (onlyFavorites) str.noFavorites else str.libraryEmpty,
                                 color = PulseTextPrimary,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Перейди у вкладку «Завантаження» або натисни «Поділитися» у Spotify, SoundCloud чи YouTube Music",
+                                text = str.libraryEmptyHint,
                                 color = PulseTextSecondary,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(horizontal = 24.dp)
@@ -363,7 +371,7 @@ fun HomeScreen(
                                 ) {
                                     Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Завантажити перший трек", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(str.downloadFirstTrack, color = Color.White, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -393,14 +401,14 @@ fun HomeScreen(
                             .padding(18.dp)
                     ) {
                         Text(
-                            text = "Знайти або завантажити трек",
+                            text = str.findOrDownload,
                             color = PulseTextPrimary,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Назва треку • Spotify • SoundCloud • YouTube Music",
+                            text = str.sourcesSubtitle,
                             color = PulseTextSecondary,
                             fontSize = 12.sp
                         )
@@ -411,7 +419,7 @@ fun HomeScreen(
                             onValueChange = { linkInput = it },
                             placeholder = {
                                 Text(
-                                    "Назва треку або посилання...",
+                                    str.queryOrLinkPlaceholder,
                                     color = PulseTextSecondary.copy(alpha = 0.7f),
                                     fontSize = 14.sp
                                 )
@@ -500,7 +508,7 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (linkInput.isBlank()) "Вставити і завантажити" else "Знайти",
+                                text = if (linkInput.isBlank()) str.pasteAndDownload else str.searchBtn,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
@@ -527,7 +535,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text("Пошук варіантів...", color = PulseTextSecondary, fontSize = 14.sp)
+                            Text(str.searchingVariants, color = PulseTextSecondary, fontSize = 14.sp)
                         }
                     }
                 } else if (searchResults.isNotEmpty()) {
@@ -538,7 +546,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Результати пошуку (${searchResults.size})",
+                                text = "${str.searchResults} (${searchResults.size})",
                                 color = PulseTextPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
@@ -603,7 +611,7 @@ fun HomeScreen(
 
                 item {
                     Text(
-                        text = if (downloads.isNotEmpty()) "Активні завантаження (${downloads.size})" else "Черга завантажень",
+                        text = if (downloads.isNotEmpty()) "${str.activeDownloads} (${downloads.size})" else str.downloadQueue,
                         color = PulseTextPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
@@ -621,7 +629,7 @@ fun HomeScreen(
                                 .padding(20.dp)
                         ) {
                             Text(
-                                text = "Поки немає активних завантажень.\n\nПорада: можна навіть не копіювати посилання — просто натисни «Поділитися» у Spotify, SoundCloud чи YouTube Music і вибери Pulse Player.",
+                                text = str.noActiveDownloadsHint,
                                 color = PulseTextSecondary,
                                 fontSize = 13.sp,
                                 lineHeight = 19.sp
@@ -642,6 +650,7 @@ fun HomeScreen(
         // Bottom Navigation Bar
         PulseBottomNavBar(
             selectedTab = selectedTab,
+            strings = str,
             activeDownloadCount = activeDownloadCount,
             onSelectTab = onSelectTab,
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -666,11 +675,44 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = "Налаштування Pulse Player",
+                    text = str.settingsTitle,
                     color = PulseTextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
+
+                // Language Selector (5 popular languages, EN default)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(PulseSurfaceElevated)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = str.languageLabel,
+                        color = PulseTextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AppLanguage.entries.forEach { langOption ->
+                            FilterChip(
+                                selected = language == langOption,
+                                onClick = { onSelectLanguage(langOption) },
+                                label = { Text(langOption.displayName, fontSize = 13.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PulseAccent.copy(alpha = 0.28f),
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                }
 
                 // Account & PC Sync Card
                 Column(
@@ -683,7 +725,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Акаунт і синхронізація з ПК",
+                        text = str.accountSyncTitle,
                         color = PulseCyan,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
@@ -691,7 +733,7 @@ fun HomeScreen(
 
                     if (syncState.isLoggedIn) {
                         Text(
-                            text = "Акаунт: ${syncState.username}\nСервер: ${syncState.serverUrl}",
+                            text = "${str.accountLabel}: ${syncState.username}\n${str.serverLabel}: ${syncState.serverUrl}",
                             color = PulseTextPrimary,
                             fontSize = 13.sp,
                             lineHeight = 19.sp
@@ -717,7 +759,7 @@ fun HomeScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 } else {
-                                    Text("Синхронізувати", color = PulseBackground, fontWeight = FontWeight.Bold)
+                                    Text(str.syncNowBtn, color = PulseBackground, fontWeight = FontWeight.Bold)
                                 }
                             }
                             Button(
@@ -725,14 +767,14 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.1f))
                             ) {
-                                Text("Вийти", color = PulseTextPrimary)
+                                Text(str.logoutBtn, color = PulseTextPrimary)
                             }
                         }
                     } else {
                         OutlinedTextField(
                             value = serverInput,
                             onValueChange = { serverInput = it },
-                            label = { Text("Адреса ПК (Wi-Fi)", fontSize = 12.sp) },
+                            label = { Text(str.serverAddressLabel, fontSize = 12.sp) },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -740,7 +782,7 @@ fun HomeScreen(
                         OutlinedTextField(
                             value = userInput,
                             onValueChange = { userInput = it },
-                            label = { Text("Логін", fontSize = 12.sp) },
+                            label = { Text(str.usernameLabel, fontSize = 12.sp) },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -748,7 +790,7 @@ fun HomeScreen(
                         OutlinedTextField(
                             value = passInput,
                             onValueChange = { passInput = it },
-                            label = { Text("Пароль", fontSize = 12.sp) },
+                            label = { Text(str.passwordLabel, fontSize = 12.sp) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
@@ -765,7 +807,7 @@ fun HomeScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = PulseAccent),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Увійти", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text(str.loginBtn, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                             Button(
                                 onClick = { onSyncAuth(serverInput, userInput, passInput, true) },
@@ -774,7 +816,7 @@ fun HomeScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f)),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Реєстрація", color = Color.White)
+                                Text(str.registerBtn, color = Color.White)
                             }
                         }
                     }
@@ -790,8 +832,8 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Зайнято пам'яті", color = PulseTextPrimary, fontWeight = FontWeight.SemiBold)
-                        Text("Локальні треки та обкладинки", color = PulseTextSecondary, fontSize = 12.sp)
+                        Text(str.storageUsed, color = PulseTextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(str.storageSubtitle, color = PulseTextSecondary, fontSize = 12.sp)
                     }
                     Text(storageFormatted, color = PulseCyan, fontWeight = FontWeight.Bold)
                 }
@@ -812,11 +854,11 @@ fun HomeScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Оновлення yt-dlp...", color = Color.White)
+                        Text(str.updatingYtDlp, color = Color.White)
                     } else {
                         Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, tint = Color.White)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Оновити рушій yt-dlp", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(str.updateYtDlpBtn, color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -828,7 +870,7 @@ fun HomeScreen(
                         .padding(14.dp)
                 ) {
                     Text(
-                        text = "Dynamic Island / Live Capsule: підтримуються ColorOS, OxygenOS, Realme UI (Live Alerts), HyperOS (HyperIsland), Samsung One UI (Now Bar), OriginOS (Atomic Island), MagicOS (Magic Capsule) та Android 16. Просто дозволь сповіщення для Pulse Player.",
+                        text = str.islandTip,
                         color = PulseTextSecondary,
                         fontSize = 12.sp,
                         lineHeight = 18.sp
@@ -844,6 +886,7 @@ fun HomeScreen(
 @Composable
 private fun PulseBottomNavBar(
     selectedTab: PulseTab,
+    strings: PulseStrings,
     activeDownloadCount: Int,
     onSelectTab: (PulseTab) -> Unit,
     modifier: Modifier = Modifier
@@ -895,8 +938,9 @@ private fun PulseBottomNavBar(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
+                    val tabLabel = if (tab == PulseTab.MUSIC) strings.tabMusic else strings.tabDownloads
                     Text(
-                        text = tab.label,
+                        text = tabLabel,
                         color = if (isSelected) Color.White else PulseTextSecondary,
                         fontSize = 14.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium

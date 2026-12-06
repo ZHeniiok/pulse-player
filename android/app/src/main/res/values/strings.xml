@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">Pulse Player</string>
-    <string name="notification_channel_name">Відтворення музики</string>
+    <string name="notification_channel_name">Music Playback</string>
 </resources>

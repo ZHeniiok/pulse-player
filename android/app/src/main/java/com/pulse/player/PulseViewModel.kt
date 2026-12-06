@@ -1,6 +1,7 @@
 package com.pulse.player
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pulse.player.data.DownloadState
@@ -13,6 +14,7 @@ import com.pulse.player.player.PlaybackState
 import com.pulse.player.player.PlayerController
 import com.pulse.player.sync.PulseSyncManager
 import com.pulse.player.sync.SyncUiState
+import com.pulse.player.ui.i18n.AppLanguage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +39,17 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
     val syncState: StateFlow<SyncUiState> = syncManager.state
     val engineReady: StateFlow<Boolean> = pulseApp.engineReady
     val engineError: StateFlow<String?> = pulseApp.engineError
+
+    private val appPrefs = application.getSharedPreferences("pulse_app_prefs", Context.MODE_PRIVATE)
+    private val _language = MutableStateFlow(
+        AppLanguage.fromCode(appPrefs.getString("app_lang", AppLanguage.EN.code))
+    )
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
+    fun setLanguage(lang: AppLanguage) {
+        appPrefs.edit().putString("app_lang", lang.code).apply()
+        _language.value = lang
+    }
 
     private val _downloads = MutableStateFlow<List<DownloadTask>>(emptyList())
     val downloads: StateFlow<List<DownloadTask>> = _downloads.asStateFlow()
