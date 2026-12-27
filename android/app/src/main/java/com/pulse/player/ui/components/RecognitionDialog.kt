@@ -49,20 +49,36 @@ fun RecognitionDialog(
     state: Recognition,
     language: AppLanguage,
     onIdentify: (String?) -> Unit,
+    onPickFile: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val str = remember(language) { recognitionStrings(language) }
     val clipboard = LocalClipboardManager.current
     var token by remember(state) { mutableStateOf("") }
-    val canCancel = state == Recognition.Working || state == Recognition.Confirm
+    val canCancel = state == Recognition.Working || state == Recognition.Confirm ||
+        state is Recognition.ConfirmLink
+    val heading = when (state) {
+        is Recognition.Match -> str.found
+        is Recognition.ConfirmLink, is Recognition.LinkFailure -> str.linkTitle
+        Recognition.Working, Recognition.TokenError -> "AudD"
+        else -> str.identify
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = PulseCyan) },
-        title = { Text(if (state is Recognition.Match) str.found else str.identify) },
+        title = { Text(heading) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (state) {
                     Recognition.Confirm -> Text(str.privacy)
+                    is Recognition.ConfirmLink -> {
+                        Text(str.linkPrivacy)
+                        Text(state.url, color = PulseCyan, fontSize = 13.sp)
+                    }
+                    is Recognition.LinkFailure -> {
+                        Text(if (state.noMatch) str.noMatch else str.linkError)
+                        Text(str.fileFallback, color = PulseTextSecondary)
+                    }
                     Recognition.Working -> {
                         Text(str.working)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -89,7 +105,12 @@ fun RecognitionDialog(
         },
         confirmButton = {
             when (state) {
-                Recognition.Confirm -> TextButton(onClick = { onIdentify(null) }) { Text(str.identify) }
+                Recognition.Confirm, is Recognition.ConfirmLink ->
+                    TextButton(onClick = { onIdentify(null) }) { Text(str.recognize) }
+                is Recognition.LinkFailure -> TextButton(onClick = {
+                    onDismiss()
+                    onPickFile()
+                }) { Text(str.identify) }
                 Recognition.Unavailable -> TextButton(onClick = { onIdentify(null) }) { Text(str.retry) }
                 Recognition.TokenError -> TextButton(onClick = { onIdentify(token) }) { Text(str.retry) }
                 is Recognition.Match -> TextButton(onClick = {

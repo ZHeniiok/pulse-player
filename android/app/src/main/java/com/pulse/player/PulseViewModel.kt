@@ -15,6 +15,7 @@ import com.pulse.player.player.PlaybackState
 import com.pulse.player.player.PlayerController
 import com.pulse.player.recognition.Recognition
 import com.pulse.player.recognition.SongRecognizer
+import com.pulse.player.recognition.TikTokLink
 import com.pulse.player.sync.PulseSyncManager
 import com.pulse.player.sync.SyncUiState
 import com.pulse.player.ui.i18n.AppLanguage
@@ -54,7 +55,11 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
     private val _recognition = MutableStateFlow<Recognition?>(null)
     val recognition = _recognition.asStateFlow()
     private var recognitionJob: Job? = null
-    private var pendingClip: Uri? = null
+    private sealed interface Source {
+        class Clip(val uri: Uri) : Source
+        class TikTok(val link: TikTokLink) : Source
+    }
+    private var pending: Source? = null
     private var sessionToken = ""
 
     fun selectClip(uri: Uri?, shared: Boolean) {
@@ -63,24 +68,27 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
             _recognition.value = Recognition.InvalidFile
             return
         }
-        pendingClip = uri
+        pending = Source.Clip(uri)
         // A different app can send an intent without a tap on our file picker.
         if (shared) _recognition.value = Recognition.Confirm else identifyClip()
     }
 
     fun identifyClip(token: String? = null) {
-        val uri = pendingClip ?: return
+        val source = pending ?: return
         if (token != null) sessionToken = token.trim()
         recognitionJob?.cancel()
         _recognition.value = Recognition.Working
         recognitionJob = viewModelScope.launch {
-            _recognition.value = recognizer.identify(uri, sessionToken)
+            _recognition.value = when (source) {
+                is Source.Clip -> recognizer.identify(source.uri, sessionToken)
+                is Source.TikTok -> recognizer.identify(source.link, sessionToken)
+            }
         }
     }
 
     fun dismissRecognition() {
         recognitionJob?.cancel()
-        pendingClip = null
+        pending = null
         _recognition.value = null
     }
 
@@ -165,13 +173,19 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
         _searchResults.value = emptyList()
     }
 
-    fun submitQueryOrUrl(rawInput: String) {
+    fun submitQueryOrUrl(rawInput: String, shared: Boolean = false) {
         val cleaned = rawInput.trim()
         if (cleaned.isBlank()) {
             _toastMessage.value = "Введи назву треку або посилання"
             return
         }
-        if (TrackDownloader.extractUrl(cleaned) != null) {
+        // Both Android shares and pasted links must bypass yt-dlp for TikTok.
+        val link = TikTokLink.fromText(cleaned)
+        if (link != null) {
+            dismissRecognition()
+            pending = Source.TikTok(link)
+            _recognition.value = Recognition.ConfirmLink(link.url.toString())
+        } else if (shared || TrackDownloader.extractUrl(cleaned) != null) {
             enqueueDownload(cleaned)
         } else {
             searchTracksByName(cleaned)

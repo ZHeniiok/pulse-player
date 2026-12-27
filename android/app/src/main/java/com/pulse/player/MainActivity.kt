@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import com.pulse.player.recognition.TikTokLink
 import com.pulse.player.ui.components.RecognitionDialog
 import com.pulse.player.ui.components.MiniPlayer
 import com.pulse.player.ui.screens.HomeScreen
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
                     RecognitionDialog(
                         state, language,
                         onIdentify = viewModel::identifyClip,
+                        onPickFile = ::pickAudioOrVideo,
                         onDismiss = viewModel::dismissRecognition
                     )
                 }
@@ -117,10 +119,8 @@ class MainActivity : ComponentActivity() {
                         syncState = syncState,
                         onSearchChange = viewModel::setSearchQuery,
                         onToggleOnlyFavorites = viewModel::toggleOnlyFavorites,
-                        onDownloadUrl = viewModel::submitQueryOrUrl,
-                        onIdentifyFile = {
-                            filePicker.launch(arrayOf("audio/*", "video/*", "application/ogg"))
-                        },
+                        onDownloadUrl = { viewModel.submitQueryOrUrl(it) },
+                        onIdentifyFile = ::pickAudioOrVideo,
                         onSelectSearchResult = { item ->
                             viewModel.enqueueDownload(item.url)
                         },
@@ -191,20 +191,30 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    private fun pickAudioOrVideo() {
+        filePicker.launch(arrayOf("audio/*", "video/*", "application/ogg"))
+    }
+
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
-        val type = intent.type.orEmpty()
+        val type = intent.type.orEmpty().substringBefore(';').lowercase()
+        val item = intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+        val sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?.takeIf { it.isNotBlank() } ?: item?.text?.toString() ?: item?.uri?.toString()
         if (type.startsWith("audio/") || type.startsWith("video/") || type == "application/ogg") {
             val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                ?: item?.uri
             activeTabFlow.value = PulseTab.DOWNLOADS
-            viewModel.selectClip(uri, shared = true)
-        } else if (type == "text/plain") {
-            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
-            if (!sharedText.isNullOrBlank()) {
-                activeTabFlow.value = PulseTab.DOWNLOADS
-                viewModel.enqueueDownload(sharedText)
+            if (uri?.scheme != "content" && !sharedText.isNullOrBlank() &&
+                TikTokLink.fromText(sharedText) != null
+            ) {
+                viewModel.submitQueryOrUrl(sharedText, shared = true)
+            } else {
+                viewModel.selectClip(uri, shared = true)
             }
+        } else if ((type == "text/plain" || type == "text/uri-list") && !sharedText.isNullOrBlank()) {
+            activeTabFlow.value = PulseTab.DOWNLOADS
+            viewModel.submitQueryOrUrl(sharedText, shared = true)
         }
     }
 

@@ -22,6 +22,8 @@ import kotlin.coroutines.resume
 
 sealed interface Recognition {
     data object Confirm : Recognition
+    data class ConfirmLink(val url: String) : Recognition
+    data class LinkFailure(val noMatch: Boolean) : Recognition
     data object Working : Recognition
     data class Match(val title: String, val artist: String) : Recognition
     data object NoMatch : Recognition
@@ -38,17 +40,28 @@ internal class AudD {
         .build()
 
     internal fun request(clip: File, token: String): Request {
-        val form = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
+        return request(token, MultipartBody.Builder()
+            .addFormDataPart("file", "clip.m4a", clip.asRequestBody("audio/mp4".toMediaType())))
+    }
+
+    internal fun request(link: TikTokLink, token: String): Request =
+        request(token, MultipartBody.Builder().addFormDataPart("url", link.url.toString()))
+
+    private fun request(token: String, fields: MultipartBody.Builder): Request {
+        val form = fields.setType(MultipartBody.FORM)
             .addFormDataPart("api_token", token.trim().ifEmpty { "test" })
-            .addFormDataPart("file", "clip.m4a", clip.asRequestBody("audio/mp4".toMediaType()))
             .build()
         return Request.Builder().url("https://api.audd.io/").post(form).build()
     }
 
-    suspend fun recognize(clip: File, token: String): Recognition =
+    suspend fun recognize(clip: File, token: String): Recognition = execute(request(clip, token))
+
+    suspend fun recognize(link: TikTokLink, token: String): Recognition =
+        linkResult(execute(request(link, token)))
+
+    private suspend fun execute(request: Request): Recognition =
         suspendCancellableCoroutine { continuation ->
-            val call = client.newCall(request(clip, token))
+            val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -65,6 +78,11 @@ internal class AudD {
                 }
             })
         }
+}
+
+internal fun linkResult(result: Recognition): Recognition = when (result) {
+    is Recognition.Match, Recognition.TokenError -> result
+    else -> Recognition.LinkFailure(noMatch = result == Recognition.NoMatch)
 }
 
 internal fun parseResponse(httpCode: Int, body: String): Recognition {

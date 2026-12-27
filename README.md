@@ -9,8 +9,9 @@
 ## Key Features
 
 ### Android (`/android`)
-- **Identify songs from files** (source builds after v1.2.0). Select **Downloads → Identify a song from a file** and choose saved audio or video, such as a TikTok clip. Alternatively, share the file with Pulse Player and confirm. This feature needs the file itself. You can copy the artist and title when a match is found.
-  - The phone extracts up to the first 12 seconds of audio and sends the clip to [AudD](https://docs.audd.io/) over the internet. Pulse deletes the temporary clip after the request and leaves the original untouched.
+- **Song recognition** (source builds after v1.2.0). Copy the artist and title when a match is found.
+  - **TikTok links**. Choose **Share → Pulse Player** in TikTok or paste a link in **Downloads**. After confirmation, Pulse sends the link to [AudD](https://docs.audd.io/) without the caption or tracking parameters. The video bypasses the download queue. If the service cannot read the page or identify the song, you can pick a saved file directly from the result dialog.
+  - **Audio and video files**. Choose **Downloads → Identify a song from a file** or share a file with Pulse Player and confirm. The phone extracts up to the first 12 seconds of audio and sends the clip to AudD. Pulse deletes the temporary clip after the request and leaves the original untouched.
   - Demo mode allows up to 10 requests per day. If you hit the limit, you can enter a [personal AudD token](https://dashboard.audd.io/) for the session. Remixes and clips with loud speech may be harder to identify.
 - **Universal Dynamic Island / Live Capsule Support**:
   - **ColorOS / OxygenOS / Realme UI** (Live Alerts / Fluid Cloud)
