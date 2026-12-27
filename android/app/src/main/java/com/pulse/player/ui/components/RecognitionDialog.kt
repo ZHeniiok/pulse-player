@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.pulse.player.recognition.Recognition
 import com.pulse.player.ui.i18n.AppLanguage
 import com.pulse.player.ui.i18n.recognitionStrings
+import com.pulse.player.ui.i18n.captureStrings
 import com.pulse.player.ui.theme.PulseCyan
 import com.pulse.player.ui.theme.PulseTextSecondary
 
@@ -49,23 +51,28 @@ fun RecognitionDialog(
     state: Recognition,
     language: AppLanguage,
     onIdentify: (String?) -> Unit,
+    onListen: ((String?) -> Unit)?,
+    liveResult: Boolean,
     onPickFile: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val str = remember(language) { recognitionStrings(language) }
+    val capture = captureStrings(language)
     val clipboard = LocalClipboardManager.current
+    val browser = LocalUriHandler.current
+    var showKey by remember(state) { mutableStateOf(false) }
     var token by remember(state) { mutableStateOf("") }
-    val canCancel = state == Recognition.Working || state == Recognition.Confirm ||
+    val canCancel = state == Recognition.Listening || state == Recognition.Working || state == Recognition.Confirm ||
         state is Recognition.ConfirmLink
     val heading = when (state) {
         is Recognition.Match -> when (state.source) {
             Recognition.Source.AUDIO -> str.found
             Recognition.Source.TIKTOK -> str.trackCredit
-            Recognition.Source.CAPTION -> str.linkTitle
         }
         is Recognition.ConfirmLink, is Recognition.LinkFailure -> str.linkTitle
         Recognition.Working -> "Pulse"
-        Recognition.TokenError -> "AudD"
+        Recognition.Listening, Recognition.CaptureFailed, Recognition.Silent -> str.linkTitle
+        Recognition.TokenError, Recognition.KeyRequired -> "AudD"
         else -> str.identify
     }
     AlertDialog(
@@ -77,8 +84,27 @@ fun RecognitionDialog(
                 when (state) {
                     Recognition.Confirm -> Text(str.privacy)
                     is Recognition.ConfirmLink -> {
-                        Text(str.linkPrivacy)
+                        if (onListen != null) Text(capture.privacy)
                         Text(state.url, color = PulseCyan, fontSize = 13.sp)
+                        TextButton(onClick = { showKey = !showKey }) {
+                            Text(if (onListen == null) "AudD API token" else capture.byLink + " · AudD")
+                        }
+                        if (showKey || onListen == null) Text(str.linkPrivacy)
+                        if (showKey) {
+                            TokenField(token) { token = it }
+                            if (onListen != null) {
+                                TextButton(onClick = { onIdentify(token) }) { Text(capture.byLink) }
+                            }
+                        }
+                    }
+                    Recognition.Listening -> {
+                        Text(capture.listening)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    Recognition.CaptureFailed, Recognition.Silent -> {
+                        Text(if (state == Recognition.Silent) capture.silent else capture.failed)
+                        Text(str.privacy, color = PulseTextSecondary)
+                        TextButton(onClick = { onDismiss(); onPickFile() }) { Text(str.identify) }
                     }
                     is Recognition.LinkFailure -> {
                         Text(if (state.noMatch) str.noMatch else str.linkError)
@@ -89,38 +115,42 @@ fun RecognitionDialog(
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     is Recognition.Match -> {
-                        if (state.source == Recognition.Source.CAPTION) {
-                            Text(str.captionCredit, color = PulseTextSecondary, fontSize = 13.sp)
-                        }
                         Text(state.title, fontSize = 21.sp, lineHeight = 26.sp)
                         if (state.artist.isNotBlank()) Text(state.artist, color = PulseCyan)
                     }
                     Recognition.NoMatch -> Text(str.noMatch)
                     Recognition.InvalidFile -> Text(str.invalidFile)
                     Recognition.Unavailable -> Text(str.unavailable)
-                    Recognition.TokenError -> {
-                        Text(str.tokenError)
-                        OutlinedTextField(
-                            value = token,
-                            onValueChange = { token = it },
-                            singleLine = true,
-                            label = { Text("AudD API token") },
-                            visualTransformation = PasswordVisualTransformation()
-                        )
+                    Recognition.TokenError, Recognition.KeyRequired -> {
+                        Text(if (state == Recognition.KeyRequired) str.keyRequired else str.tokenError)
+                        TextButton(onClick = { browser.openUri("https://dashboard.audd.io/") }) {
+                            Text("dashboard.audd.io")
+                        }
+                        TokenField(token) { token = it }
+                        if (state == Recognition.KeyRequired) {
+                            Text(str.privacy, color = PulseTextSecondary)
+                            TextButton(onClick = { onDismiss(); onPickFile() }) { Text(str.identify) }
+                        }
                     }
                 }
             }
         },
         confirmButton = {
             when (state) {
-                Recognition.Confirm, is Recognition.ConfirmLink ->
-                    TextButton(onClick = { onIdentify(null) }) { Text(str.recognize) }
+                is Recognition.ConfirmLink -> TextButton(onClick = {
+                    (onListen ?: onIdentify)(if (showKey) token else null)
+                }) { Text(if (onListen == null) str.recognize else capture.listen) }
+                Recognition.Confirm -> TextButton(onClick = { onIdentify(null) }) { Text(str.recognize) }
+                Recognition.CaptureFailed, Recognition.Silent, Recognition.NoMatch -> {
+                    if (onListen != null) TextButton(onClick = { onListen(null) }) { Text(capture.listen) }
+                }
                 is Recognition.LinkFailure -> TextButton(onClick = {
                     onDismiss()
                     onPickFile()
                 }) { Text(str.identify) }
-                Recognition.Unavailable -> TextButton(onClick = { onIdentify(null) }) { Text(str.retry) }
-                Recognition.TokenError -> TextButton(onClick = { onIdentify(token) }) { Text(str.retry) }
+                Recognition.Unavailable -> TextButton(onClick = { (onListen ?: onIdentify)(null) }) { Text(str.retry) }
+                Recognition.TokenError, Recognition.KeyRequired ->
+                    TextButton(enabled = token.isNotBlank(), onClick = { (if (liveResult) onListen ?: onIdentify else onIdentify)(token) }) { Text(str.retry) }
                 is Recognition.Match -> TextButton(onClick = {
                     val song = listOf(state.artist, state.title).filter { it.isNotBlank() }.joinToString(" — ")
                     clipboard.setText(AnnotatedString(song))
@@ -132,5 +162,16 @@ fun RecognitionDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(if (canCancel) str.cancel else str.close) }
         }
+    )
+}
+
+@Composable
+private fun TokenField(token: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = token,
+        onValueChange = onChange,
+        singleLine = true,
+        label = { Text("AudD API token") },
+        visualTransformation = PasswordVisualTransformation()
     )
 }

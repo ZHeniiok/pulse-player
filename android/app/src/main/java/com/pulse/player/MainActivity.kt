@@ -3,6 +3,7 @@ package com.pulse.player
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,6 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import com.pulse.player.recognition.PlaybackRecognitionService
+import com.pulse.player.recognition.PlaybackSession
+import com.pulse.player.recognition.Recognition
 import com.pulse.player.recognition.TikTokLink
 import com.pulse.player.ui.components.RecognitionDialog
 import com.pulse.player.ui.components.MiniPlayer
@@ -46,6 +50,46 @@ class MainActivity : ComponentActivity() {
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.selectClip(uri, shared = false)
+    }
+
+    private val projectionRequest = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        val link = viewModel.playbackLink()
+        if (Build.VERSION.SDK_INT >= 29 && data != null && result.resultCode == RESULT_OK && link != null) {
+            val installed = PlaybackSession.installed(this)
+            val target = installed.keys.firstOrNull { name ->
+                Intent(Intent.ACTION_VIEW, link).setPackage(name).resolveActivity(packageManager) != null
+            } ?: installed.keys.firstOrNull()
+            if (target != null) {
+                val service = Intent(this, PlaybackRecognitionService::class.java)
+                    .putExtra("grant", data).putExtra("uid", installed.getValue(target))
+                PlaybackSession.state.value = Recognition.Listening
+                try {
+                    ContextCompat.startForegroundService(this, service)
+                    // Let the system bring TikTok to the front. The user can also switch manually.
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(target)) }
+                } catch (_: RuntimeException) {
+                    PlaybackSession.state.value = Recognition.CaptureFailed
+                }
+            } else PlaybackSession.state.value = Recognition.CaptureFailed
+        } else PlaybackSession.state.value = Recognition.CaptureFailed
+    }
+
+    private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) requestPlaybackAccess() else PlaybackSession.state.value = Recognition.CaptureFailed
+    }
+
+    private fun requestPlaybackAccess() {
+        if (Build.VERSION.SDK_INT < 29 || PlaybackSession.installed(this).isEmpty()) {
+            PlaybackSession.state.value = Recognition.CaptureFailed
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            val manager = getSystemService(MediaProjectionManager::class.java)
+            projectionRequest.launch(manager.createScreenCaptureIntent())
+        }
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -80,12 +124,27 @@ class MainActivity : ComponentActivity() {
                 val selectedTab by activeTabFlow.collectAsState()
                 val recognition by viewModel.recognition.collectAsState()
 
-                recognition?.let { state ->
+                val live by PlaybackSession.state.collectAsState()
+                (live ?: recognition)?.let { state ->
                     RecognitionDialog(
                         state, language,
-                        onIdentify = viewModel::identifyClip,
+                        onIdentify = { key ->
+                            PlaybackSession.clear(this@MainActivity)
+                            viewModel.identifyClip(key)
+                        },
+                        onListen = if (Build.VERSION.SDK_INT >= 29 && viewModel.playbackLink() != null) {
+                            { key ->
+                                PlaybackSession.clear(this@MainActivity)
+                                PlaybackSession.token = viewModel.playbackToken(key)
+                                requestPlaybackAccess()
+                            }
+                        } else null,
+                        liveResult = live != null,
                         onPickFile = ::pickAudioOrVideo,
-                        onDismiss = viewModel::dismissRecognition
+                        onDismiss = {
+                            PlaybackSession.clear(this@MainActivity)
+                            viewModel.dismissRecognition()
+                        }
                     )
                 }
 
@@ -197,6 +256,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
+        PlaybackSession.clear(this)
         val type = intent.type.orEmpty().substringBefore(';').lowercase()
         val item = intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)
         val sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()

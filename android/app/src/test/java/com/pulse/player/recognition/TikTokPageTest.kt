@@ -24,24 +24,12 @@ class TikTokPageTest {
         "authorName":"Artist","playUrl":"$sound"}}}}}}
         </script>"""
 
-    @Test fun usesExplicitCaptionForOriginalSoundsOnlyAsAHint() {
-        val page = parseTikTokPage(link, html())
-        val hint = Recognition.Match("Пример", "Группа", Recognition.Source.CAPTION)
-        assertEquals(hint, page.hint)
-        assertEquals(hint, linkResult(Recognition.InvalidFile, page.hint))
-        assertEquals(hint, linkResult(Recognition.NoMatch, page.hint))
-        val audio = Recognition.Match("Audio", "Musician")
-        assertEquals(audio, linkResult(audio, page.hint))
-    }
-
-    @Test fun prioritizesMusicCreditOverCaptionAndRejectsPlaceholders() {
+    @Test fun ignoresCaptionsAndOriginalSoundPlaceholders() {
+        assertNull(parseTikTokPage(link, html()).hint)
+        assertNull(parseTikTokPage(link, html(caption = "Music: Wrong — Name")).hint)
+        assertNull(parseTikTokPage(link, html("Original sound - uploader", false, caption = "")).hint)
         assertEquals(Recognition.Match("Example", "Artist", Recognition.Source.TIKTOK),
             parseTikTokPage(link, html("Example", false)).hint)
-        assertNull(parseTikTokPage(link, html("Original sound - uploader", false, caption = "#music")).hint)
-        assertNull(parseTikTokPage(link, html(caption = "My holidays - 2025")).hint)
-        assertEquals(Recognition.Match("Title", "Artist", Recognition.Source.CAPTION),
-            captionCredit("Music: Artist — Title #track"))
-        assertEquals("Гурт", captionCredit("«Назва» — пісня гурту Гурт, 2024")?.artist)
     }
 
     @Test fun handlesMobilePageWithSeparateSettingsAndVideoData() {
@@ -49,8 +37,7 @@ class TikTokPageTest {
             <script id="api-data">
             {"videoDetail":{"itemInfo":{"itemStruct":{"id":"345","desc":"Music: Singer — Example"}}}}
             </script>"""
-        assertEquals(Recognition.Match("Example", "Singer", Recognition.Source.CAPTION),
-            parseTikTokPage(link, html).hint)
+        assertNull(parseTikTokPage(link, html).hint)
     }
 
     @Test fun validatesPostIdentityVisibilityAndData() {
@@ -91,7 +78,7 @@ class TikTokPageTest {
         val seen = mutableListOf<String>()
         val page = redirect(link.url.toString() + "?_t=secret", seen).resolve(short)
         assertEquals(listOf(short.url.toString(), link.url.toString()), seen)
-        assertEquals("Пример", page.hint?.title)
+        assertEquals("v16m.tiktokcdn.com", page.sound?.host)
     }
 
     @Test fun neverFollowsExternalOrLoopingRedirects() = runBlocking {

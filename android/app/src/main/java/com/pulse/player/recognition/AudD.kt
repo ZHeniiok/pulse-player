@@ -14,6 +14,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.File
 import java.io.IOException
@@ -25,18 +26,22 @@ sealed interface Recognition {
     data class ConfirmLink(val url: String) : Recognition
     data class LinkFailure(val noMatch: Boolean) : Recognition
     data object Working : Recognition
-    enum class Source { AUDIO, TIKTOK, CAPTION }
+    data object Listening : Recognition
+    data object CaptureFailed : Recognition
+    data object Silent : Recognition
+    enum class Source { AUDIO, TIKTOK }
     data class Match(
         val title: String, val artist: String, val source: Source = Source.AUDIO
     ) : Recognition
     data object NoMatch : Recognition
     data object InvalidFile : Recognition
+    data object KeyRequired : Recognition
     data object TokenError : Recognition
     data object Unavailable : Recognition
 }
 
-internal class AudD {
-    private val client = OkHttpClient.Builder()
+internal class AudD(http: OkHttpClient = OkHttpClient()) {
+    private val client = http.newBuilder()
         .callTimeout(25, TimeUnit.SECONDS)
         .followRedirects(false)
         .retryOnConnectionFailure(false)
@@ -46,6 +51,12 @@ internal class AudD {
         return request(token, MultipartBody.Builder()
             .addFormDataPart("file", "clip.m4a", clip.asRequestBody("audio/mp4".toMediaType())))
     }
+
+    internal fun request(wav: ByteArray, token: String): Request =
+        request(token, MultipartBody.Builder()
+            .addFormDataPart("file", "sample.wav", wav.toRequestBody("audio/wav".toMediaType())))
+
+    suspend fun recognize(wav: ByteArray, token: String): Recognition = execute(request(wav, token))
 
     internal fun request(page: TikTokPage, token: String): Request {
         val target = page.sound ?: page.link.url
@@ -88,7 +99,7 @@ internal class AudD {
 internal fun linkResult(result: Recognition, hint: Recognition.Match? = null): Recognition = when {
     result is Recognition.Match -> result
     hint != null -> hint
-    result == Recognition.TokenError -> result
+    result == Recognition.TokenError || result == Recognition.KeyRequired -> result
     else -> Recognition.LinkFailure(noMatch = result == Recognition.NoMatch)
 }
 
@@ -100,6 +111,7 @@ internal fun parseResponse(httpCode: Int, body: String): Recognition {
         val data = Json.parseToJsonElement(body).jsonObject
         if (data["status"]?.jsonPrimitive?.content != "success" || httpCode !in 200..299) {
             return when (data["error"]?.jsonObject?.get("error_code")?.jsonPrimitive?.intOrNull) {
+                19 -> Recognition.KeyRequired
                 900, 901, 902 -> Recognition.TokenError
                 300 -> Recognition.NoMatch
                 400, 500 -> Recognition.InvalidFile

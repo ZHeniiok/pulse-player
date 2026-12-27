@@ -73,6 +73,13 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
         if (shared) _recognition.value = Recognition.Confirm else identifyClip()
     }
 
+    fun playbackLink(): Uri? = (pending as? Source.TikTok)?.link?.let { Uri.parse(it.url.toString()) }
+
+    fun playbackToken(input: String?): String {
+        if (input != null) sessionToken = input.trim()
+        return sessionToken
+    }
+
     fun identifyClip(token: String? = null) {
         val source = pending ?: return
         if (token != null) sessionToken = token.trim()

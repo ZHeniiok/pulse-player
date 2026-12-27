@@ -59,7 +59,7 @@ internal class TikTokResolver(client: OkHttpClient = OkHttpClient()) {
     private suspend fun readPage(url: HttpUrl): Page? = suspendCancellableCoroutine { cont ->
         val request = Request.Builder().url(url)
             .header("Accept", "text/html")
-            .header("User-Agent", "PulseLink/1.2.2 (Android; +https://github.com/ZHeniiok/pulse-player)")
+            .header("User-Agent", "PulseLink/1.2.3 (Android; +https://github.com/ZHeniiok/pulse-player)")
             .build()
         val call = http.newCall(request)
         cont.invokeOnCancellation { call.cancel() }
@@ -114,7 +114,7 @@ internal fun parseTikTokPage(link: TikTokLink, html: String): TikTokPage {
 
     val music = item["music"] as? JsonObject
     if (music?.field("private") == "true") return empty
-    val hint = music?.trackCredit() ?: captionCredit(item.field("desc"))
+    val hint = music?.trackCredit()
     val sound = music?.field("playUrl")?.toHttpUrlOrNull()?.takeIf { url ->
         url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
             listOf("tiktokcdn.com", "tiktokcdn-us.com", "tiktok.com", "muscdn.com").any {
@@ -135,21 +135,4 @@ private fun JsonObject.trackCredit(): Recognition.Match? {
     if (field("original") == "true" || title.isBlank() || artist.isBlank() ||
         genericTitles.any { title.startsWith(it, ignoreCase = true) }) return null
     return Recognition.Match(title, artist, Recognition.Source.TIKTOK)
-}
-
-// Only use explicit credits. A generic caption, hashtag or uploader name is not a track.
-private val creditPatterns = listOf(
-    Regex("""[«“"]([^»”"\n]{1,100})[»”"]\s*[-–—]\s*(?:песня|пісня|трек|композиция|композиція)\s+(?:[\p{L}-]+\s+){0,3}?(?:исполнителя|исполнительницы|группы|артиста|виконавця|виконавиці|гурту)\s+([^,;(\n#]{1,80})""", RegexOption.IGNORE_CASE),
-    Regex("""[“"]([^”"\n]{1,100})[”"]\s+(?:is (?:a )?song )?by\s+([^,;(\n#]{1,80})""", RegexOption.IGNORE_CASE)
-)
-private val artistFirst = Regex("""(?:^|\n)\s*(?:🎵|🎶|♬|(?:music|song|track|трек|музыка|музика|песня|пісня)\s*[:：])\s*([^\n#]{1,80}?)\s+[-–—]\s+([^\n#]{1,100})""", RegexOption.IGNORE_CASE)
-
-internal fun captionCredit(description: String): Recognition.Match? {
-    val text = description.take(1500)
-    val direct = creditPatterns.firstNotNullOfOrNull { it.find(text) }
-    val parts = (direct ?: artistFirst.find(text))?.groupValues ?: return null
-    val title = parts[if (direct == null) 2 else 1].trim()
-    val artist = parts[if (direct == null) 1 else 2].trim()
-    if (artist.isEmpty() || title.isEmpty() || "://" in artist || "://" in title) return null
-    return Recognition.Match(title, artist, Recognition.Source.CAPTION)
 }

@@ -10,9 +10,10 @@
 
 ### Android (`/android`)
 - **Song recognition** (source builds after v1.2.0). Copy the artist and title when a match is found.
-  - **TikTok links**. Choose **Share → Pulse Player** in TikTok or paste a link in **Downloads**. After confirmation, Pulse opens the public post to look up the soundtrack and sends its link (or the post URL if unavailable) to [AudD](https://docs.audd.io/). The video bypasses the download queue. If audio identification fails, Pulse can show a TikTok track credit or an explicit artist and title in the caption. The result shows its source. For unrecognized posts you can select a saved file.
+  - **Listen to TikTok on Android 10+**. Share a post with Pulse, tap **Listen to TikTok**, grant audio recording and approve Android’s sharing prompt. Select TikTok if asked and play the clip. Pulse uses Android playback capture restricted to TikTok. It captures no screen images or microphone input. After a maximum of 25 seconds the session ends. If audio was detected, Pulse sends up to 12 seconds of audio from memory to [AudD](https://docs.audd.io/) and shows the result in Pulse and a notification. Stop from the notification or Android’s sharing controls. If capture is blocked or silent, try a saved file.
+  - **Use link** is a separate option. It sends the TikTok sound or post URL to AudD, which can require a personal token. Pulse can show a TikTok track credit if recognition fails. The app ignores the post caption.
   - **Audio and video files**. Choose **Downloads → Identify a song from a file** or share a file with Pulse Player and confirm. The phone extracts up to the first 12 seconds of audio and sends the clip to AudD. Pulse deletes the temporary clip after the request and leaves the original untouched.
-  - Demo mode allows up to 10 requests per day. If you hit the limit, you can enter a [personal AudD token](https://dashboard.audd.io/) for the session. Remixes and clips with loud speech may be harder to identify.
+  - AudD may require a [personal token](https://dashboard.audd.io/) for links even if file recognition works in demo mode. You can enter your token in the confirmation dialog for the current session.
 - **Universal Dynamic Island / Live Capsule Support**:
   - **ColorOS / OxygenOS / Realme UI** (Live Alerts / Fluid Cloud)
   - **Xiaomi HyperOS** (HyperIsland / Dynamic Notch)
