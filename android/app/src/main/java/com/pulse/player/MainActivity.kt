@@ -1,6 +1,7 @@
 package com.pulse.player
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
@@ -52,9 +53,12 @@ class MainActivity : ComponentActivity() {
         if (uri != null) viewModel.selectClip(uri, shared = false)
     }
 
+    private var permissionSession = -1L
+
     private val projectionRequest = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        if (permissionSession != PlaybackSession.id) return@registerForActivityResult
         val data = result.data
         val link = viewModel.playbackLink()
         if (Build.VERSION.SDK_INT >= 29 && data != null && result.resultCode == RESULT_OK && link != null) {
@@ -64,12 +68,20 @@ class MainActivity : ComponentActivity() {
             } ?: installed.keys.firstOrNull()
             if (target != null) {
                 val service = Intent(this, PlaybackRecognitionService::class.java)
+                    .putExtra("session", permissionSession)
                     .putExtra("grant", data).putExtra("uid", installed.getValue(target))
                 PlaybackSession.state.value = Recognition.Listening
                 try {
                     ContextCompat.startForegroundService(this, service)
-                    // Let the system bring TikTok to the front. The user can also switch manually.
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(target)) }
+                    // Sharing already left the clip open. Reloading the short URL can restart the feed.
+                    if (viewModel.fromShareSheet()) {
+                        moveTaskToBack(true)
+                    } else {
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(target)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
                 } catch (_: RuntimeException) {
                     PlaybackSession.state.value = Recognition.CaptureFailed
                 }
@@ -78,6 +90,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (permissionSession != PlaybackSession.id) return@registerForActivityResult
         if (granted) requestPlaybackAccess() else PlaybackSession.state.value = Recognition.CaptureFailed
     }
 
@@ -98,7 +111,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        permissionSession = savedInstanceState?.getLong("permissionSession", -1L) ?: -1L
         enableEdgeToEdge()
+        removeInactiveShareCards()
         requestNotificationPermissionIfNeeded()
         if (savedInstanceState == null) {
             handleIncomingIntent(intent)
@@ -135,6 +150,7 @@ class MainActivity : ComponentActivity() {
                         onListen = if (Build.VERSION.SDK_INT >= 29 && viewModel.playbackLink() != null) {
                             { key ->
                                 PlaybackSession.clear(this@MainActivity)
+                                permissionSession = PlaybackSession.id
                                 PlaybackSession.token = viewModel.playbackToken(key)
                                 requestPlaybackAccess()
                             }
@@ -240,13 +256,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Older builds could leave a separate task per share. Keep all running tasks intact.
+    private fun removeInactiveShareCards() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val tasks = runCatching { getSystemService(ActivityManager::class.java).appTasks }.getOrNull() ?: return
+        for (task in tasks) {
+            runCatching {
+                val info = task.taskInfo
+                if (!info.isRunning && info.taskId != taskId && info.baseIntent.component == componentName &&
+                    info.baseIntent.action == Intent.ACTION_SEND) {
+                    task.finishAndRemoveTask()
+                }
+            }
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong("permissionSession", permissionSession)
         outState.putBoolean("downloads", activeTabFlow.value == PulseTab.DOWNLOADS)
         super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIncomingIntent(intent)
     }
 
@@ -255,8 +288,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent?.action != Intent.ACTION_SEND ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         PlaybackSession.clear(this)
+        viewModel.dismissRecognition()
         val type = intent.type.orEmpty().substringBefore(';').lowercase()
         val item = intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)
         val sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()

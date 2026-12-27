@@ -24,12 +24,14 @@ class TikTokPageTest {
         "authorName":"Artist","playUrl":"$sound"}}}}}}
         </script>"""
 
-    @Test fun ignoresCaptionsAndOriginalSoundPlaceholders() {
-        assertNull(parseTikTokPage(link, html()).hint)
-        assertNull(parseTikTokPage(link, html(caption = "Music: Wrong — Name")).hint)
-        assertNull(parseTikTokPage(link, html("Original sound - uploader", false, caption = "")).hint)
-        assertEquals(Recognition.Match("Example", "Artist", Recognition.Source.TIKTOK),
-            parseTikTokPage(link, html("Example", false)).hint)
+    @Test fun ignoresCaptionsAndTrackCreditsEvenWhenTheyLookLikeSongs() {
+        val body = html("Wrong song", false, caption = "Music: Wrong — Name")
+        val page = parseTikTokPage(link, body)
+        val payload = Buffer().also { AudD().request(page, "").body!!.writeTo(it) }.readUtf8()
+        assertFalse(payload.contains("Wrong"))
+        assertFalse(payload.contains("Artist"))
+        assertEquals(parseTikTokPage(link, html()).sound, page.sound)
+        assertEquals(Recognition.LinkFailure(true), linkResult(Recognition.NoMatch))
     }
 
     @Test fun handlesMobilePageWithSeparateSettingsAndVideoData() {
@@ -37,7 +39,7 @@ class TikTokPageTest {
             <script id="api-data">
             {"videoDetail":{"itemInfo":{"itemStruct":{"id":"345","desc":"Music: Singer — Example"}}}}
             </script>"""
-        assertNull(parseTikTokPage(link, html).hint)
+        assertNull(parseTikTokPage(link, html).sound)
     }
 
     @Test fun validatesPostIdentityVisibilityAndData() {
@@ -45,7 +47,6 @@ class TikTokPageTest {
             "\"original\":true", "\"private\":true"), html().replace("itemInfo", "missing"),
             html().replace("345", "unterminated\""))) {
             val page = parseTikTokPage(link, body)
-            assertNull(page.hint)
             assertNull(page.sound)
         }
     }
@@ -86,7 +87,7 @@ class TikTokPageTest {
             val seen = mutableListOf<String>()
             val page = redirect(target, seen).resolve(short)
             assertEquals(listOf(short.url.toString()), seen)
-            assertNull(page.hint)
+            assertNull(page.sound)
         }
     }
 }

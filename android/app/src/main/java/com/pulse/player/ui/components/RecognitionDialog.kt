@@ -65,13 +65,11 @@ fun RecognitionDialog(
     val canCancel = state == Recognition.Listening || state == Recognition.Working || state == Recognition.Confirm ||
         state is Recognition.ConfirmLink
     val heading = when (state) {
-        is Recognition.Match -> when (state.source) {
-            Recognition.Source.AUDIO -> str.found
-            Recognition.Source.TIKTOK -> str.trackCredit
-        }
+        is Recognition.Match -> if (state.tentative) str.possible else str.found
         is Recognition.ConfirmLink, is Recognition.LinkFailure -> str.linkTitle
         Recognition.Working -> "Pulse"
-        Recognition.Listening, Recognition.CaptureFailed, Recognition.Silent -> str.linkTitle
+        Recognition.Listening, Recognition.CaptureFailed, Recognition.Silent,
+        Recognition.NoMatch, Recognition.Conflict -> if (onListen != null) str.linkTitle else str.identify
         Recognition.TokenError, Recognition.KeyRequired -> "AudD"
         else -> str.identify
     }
@@ -117,7 +115,11 @@ fun RecognitionDialog(
                     is Recognition.Match -> {
                         Text(state.title, fontSize = 21.sp, lineHeight = 26.sp)
                         if (state.artist.isNotBlank()) Text(state.artist, color = PulseCyan)
+                        if (onListen != null) {
+                            TextButton(onClick = { onListen(null) }) { Text(capture.listen) }
+                        }
                     }
+                    Recognition.Conflict -> Text(capture.conflict)
                     Recognition.NoMatch -> Text(str.noMatch)
                     Recognition.InvalidFile -> Text(str.invalidFile)
                     Recognition.Unavailable -> Text(str.unavailable)
@@ -141,7 +143,7 @@ fun RecognitionDialog(
                     (onListen ?: onIdentify)(if (showKey) token else null)
                 }) { Text(if (onListen == null) str.recognize else capture.listen) }
                 Recognition.Confirm -> TextButton(onClick = { onIdentify(null) }) { Text(str.recognize) }
-                Recognition.CaptureFailed, Recognition.Silent, Recognition.NoMatch -> {
+                Recognition.CaptureFailed, Recognition.Silent, Recognition.NoMatch, Recognition.Conflict -> {
                     if (onListen != null) TextButton(onClick = { onListen(null) }) { Text(capture.listen) }
                 }
                 is Recognition.LinkFailure -> TextButton(onClick = {

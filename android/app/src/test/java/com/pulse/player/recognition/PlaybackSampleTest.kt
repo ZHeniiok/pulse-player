@@ -14,10 +14,10 @@ class PlaybackSampleTest {
         val sample = PlaybackSample()
         repeat(1500) { sample.append(blank, blank.size) }
         assertFalse(sample.full)
-        assertNull(sample.wav())
+        assertTrue(sample.clips().isEmpty())
         repeat(4) { sample.append(signal, signal.size) }
         repeat(600) { sample.append(blank, blank.size) }
-        assertNull(sample.wav())
+        assertTrue(sample.clips().isEmpty())
     }
 
     @Test fun ignoresInitialSilenceAndKeepsPausesInAudio() {
@@ -26,7 +26,7 @@ class PlaybackSampleTest {
         repeat(100) { sample.append(signal, signal.size) }
         repeat(20) { sample.append(blank, blank.size) }
         repeat(100) { sample.append(signal, signal.size) }
-        val raw = requireNotNull(sample.wav())
+        val raw = sample.clips().single()
         val wav = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(44 + 220 * PlaybackSample.BLOCK * 2, raw.size)
         assertEquals("RIFF", String(raw, 0, 4))
@@ -44,14 +44,16 @@ class PlaybackSampleTest {
         val sample = PlaybackSample()
         repeat(850) { sample.append(signal, signal.size) }
         assertTrue(sample.full)
-        assertEquals(44 + 44100 * 2 * 2 * 12, requireNotNull(sample.wav()).size)
+        val clips = sample.clips()
+        assertEquals(2, clips.size)
+        assertEquals(44100 * 2 * 2 * 12, clips.sumOf { it.size - 44 })
     }
 
     @Test fun postsWavFileWithoutUrlOrCaption() {
         val sample = PlaybackSample()
         repeat(200) { sample.append(signal, signal.size) }
         val buf = Buffer()
-        val request = AudD().request(requireNotNull(sample.wav()), "")
+        val request = AudD().request(sample.clips().single(), "")
         request.body!!.writeTo(buf)
         val form = buf.readUtf8()
         assertTrue(form.contains("name=\"file\"; filename=\"sample.wav\""))

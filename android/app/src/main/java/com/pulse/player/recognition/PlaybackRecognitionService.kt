@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 internal object PlaybackSession {
     val state = MutableStateFlow<Recognition?>(null)
+    var id = 0L
+        private set
     var token = ""
     val packages = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go")
 
@@ -43,6 +45,7 @@ internal object PlaybackSession {
     }.toMap()
 
     fun clear(context: Context) {
+        id++
         state.value = null
         token = ""
         context.stopService(Intent(context, PlaybackRecognitionService::class.java))
@@ -56,6 +59,7 @@ internal object PlaybackSession {
 class PlaybackRecognitionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var running: Job? = null
+    private var session = -1L
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private val lang by lazy {
         AppLanguage.fromCode(getSharedPreferences("pulse_app_prefs", MODE_PRIVATE).getString("app_lang", "en"))
@@ -66,14 +70,21 @@ class PlaybackRecognitionService : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "stop") {
+        val request = intent?.getLongExtra("session", -1L)
+        if (request == null || request != PlaybackSession.id) {
+            if (running?.isActive != true) stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (intent.action == "stop") {
             PlaybackSession.clear(this)
             stopSelf()
             return START_NOT_STICKY
         }
-        if (running?.isActive == true) return START_NOT_STICKY
-        val grant = intent?.let { IntentCompat.getParcelableExtra(it, "grant", Intent::class.java) }
-        val uid = intent?.getIntExtra("uid", -1) ?: -1
+        if (running?.isActive == true && session == request) return START_NOT_STICKY
+        running?.cancel()
+        session = request
+        val grant = IntentCompat.getParcelableExtra(intent, "grant", Intent::class.java)
+        val uid = intent.getIntExtra("uid", -1)
         if (grant == null || uid !in PlaybackSession.installed(this).values) {
             PlaybackSession.state.value = Recognition.CaptureFailed
             stopSelf()
@@ -87,7 +98,7 @@ class PlaybackRecognitionService : Service() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             val manager = getSystemService(MediaProjectionManager::class.java)
             val projection = checkNotNull(manager.getMediaProjection(Activity.RESULT_OK, grant))
-            running = scope.launch { runSession(projection, uid) }
+            running = scope.launch { runSession(projection, uid, request) }
         } catch (_: Exception) {
             PlaybackSession.state.value = Recognition.CaptureFailed
             stopSelf()
@@ -95,10 +106,10 @@ class PlaybackRecognitionService : Service() {
         return START_NOT_STICKY
     }
 
-    private suspend fun runSession(projection: MediaProjection, uid: Int) {
+    private suspend fun runSession(projection: MediaProjection, uid: Int, request: Long) {
         val callback = object : MediaProjection.Callback() {
             override fun onStop() {
-                if (PlaybackSession.state.value == Recognition.Listening) {
+                if (request == PlaybackSession.id && PlaybackSession.state.value == Recognition.Listening) {
                     PlaybackSession.state.value = Recognition.CaptureFailed
                     running?.cancel()
                     stopSelf()
@@ -106,7 +117,7 @@ class PlaybackRecognitionService : Service() {
             }
         }
         try {
-            val wav = try {
+            val clips = try {
                 projection.registerCallback(callback, Handler(Looper.getMainLooper()))
                 withContext(Dispatchers.IO) { sample(projection, uid) }
             } finally {
@@ -114,26 +125,33 @@ class PlaybackRecognitionService : Service() {
                 projection.stop()
             }
             currentCoroutineContext().ensureActive()
-            if (PlaybackSession.state.value != Recognition.Listening) return
-            if (wav == null) {
-                finish(Recognition.Silent)
+            if (request != PlaybackSession.id || PlaybackSession.state.value != Recognition.Listening) return
+            if (clips.isEmpty()) {
+                finish(request, Recognition.Silent)
                 return
             }
             PlaybackSession.state.value = Recognition.Working
             notifications.notify(9142, notification(strings.working, true))
-            finish(AudD().recognize(wav, PlaybackSession.token))
+            val api = AudD()
+            val token = PlaybackSession.token
+            finish(request, recognizePlayback(clips) { wav ->
+                if (request != PlaybackSession.id) throw CancellationException()
+                api.recognize(wav, token)
+            })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            finish(Recognition.CaptureFailed)
+            finish(request, Recognition.CaptureFailed)
         } finally {
-            PlaybackSession.token = ""
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            if (request == PlaybackSession.id) PlaybackSession.token = ""
+            if (session == request) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
     }
 
-    private suspend fun sample(projection: MediaProjection, uid: Int): ByteArray? {
+    private suspend fun sample(projection: MediaProjection, uid: Int): List<ByteArray> {
         check(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         val config = AudioPlaybackCaptureConfiguration.Builder(projection).addMatchingUid(uid).build()
         val min = AudioRecord.getMinBufferSize(PlaybackSample.RATE, AudioFormat.CHANNEL_IN_STEREO,
@@ -155,17 +173,21 @@ class PlaybackRecognitionService : Service() {
                 check(count >= 0)
                 if (count == 0) delay(10) else sample.append(block, count)
             }
-            return sample.wav()
+            return sample.clips()
         } finally {
             recorder.release()
         }
     }
 
-    private fun finish(result: Recognition) {
-        if (PlaybackSession.state.value == null) return
+    private fun finish(request: Long, result: Recognition) {
+        if (request != PlaybackSession.id || PlaybackSession.state.value == null) return
         PlaybackSession.state.value = result
         val message = when (result) {
-            is Recognition.Match -> listOf(result.artist, result.title).filter { it.isNotBlank() }.joinToString(" — ")
+            is Recognition.Match -> {
+                val song = listOf(result.artist, result.title).filter { it.isNotBlank() }.joinToString(" — ")
+                if (result.tentative) "${strings.possible} · $song" else song
+            }
+            Recognition.Conflict -> labels.conflict
             Recognition.Silent -> labels.silent
             Recognition.NoMatch -> strings.noMatch
             Recognition.CaptureFailed -> labels.failed
@@ -189,7 +211,8 @@ class PlaybackRecognitionService : Service() {
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
         if (active) {
             val stop = Intent(this, PlaybackRecognitionService::class.java).setAction("stop")
-            builder.addAction(0, strings.cancel, PendingIntent.getService(this, 0, stop, PendingIntent.FLAG_IMMUTABLE))
+                .putExtra("session", session)
+            builder.addAction(0, strings.cancel, PendingIntent.getService(this, session.toInt(), stop, PendingIntent.FLAG_IMMUTABLE))
         }
         return builder.build()
     }

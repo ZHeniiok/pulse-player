@@ -21,10 +21,9 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
-/** A public post can identify a song even if the recognition service cannot open TikTok. */
+/** Only the sound URL is relevant. Captions and credits may describe a different recording. */
 internal class TikTokPage(
     val link: TikTokLink,
-    val hint: Recognition.Match? = null,
     val sound: HttpUrl? = null
 )
 
@@ -114,25 +113,11 @@ internal fun parseTikTokPage(link: TikTokLink, html: String): TikTokPage {
 
     val music = item["music"] as? JsonObject
     if (music?.field("private") == "true") return empty
-    val hint = music?.trackCredit()
     val sound = music?.field("playUrl")?.toHttpUrlOrNull()?.takeIf { url ->
         url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
             listOf("tiktokcdn.com", "tiktokcdn-us.com", "tiktok.com", "muscdn.com").any {
                 url.host == it || url.host.endsWith(".$it")
             }
     }
-    return TikTokPage(link, hint, sound)
-}
-
-private val genericTitles = listOf(
-    "original sound", "original audio", "оригинальный звук", "оригінальний звук",
-    "son original", "sonido original", "som original", "originalton", "suono originale"
-)
-
-private fun JsonObject.trackCredit(): Recognition.Match? {
-    val title = field("title")
-    val artist = field("authorName")
-    if (field("original") == "true" || title.isBlank() || artist.isBlank() ||
-        genericTitles.any { title.startsWith(it, ignoreCase = true) }) return null
-    return Recognition.Match(title, artist, Recognition.Source.TIKTOK)
+    return TikTokPage(link, sound)
 }

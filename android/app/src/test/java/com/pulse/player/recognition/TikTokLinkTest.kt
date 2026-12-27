@@ -56,6 +56,6 @@ class TikTokLinkTest {
         assertEquals(Recognition.LinkFailure(true), linkResult(Recognition.NoMatch))
         assertEquals(Recognition.TokenError, linkResult(Recognition.TokenError))
         val song = Recognition.Match("Title", "Artist")
-        assertEquals(song, linkResult(song))
+        assertEquals(song.copy(tentative = true), linkResult(song))
     }
 }

@@ -57,7 +57,7 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
     private var recognitionJob: Job? = null
     private sealed interface Source {
         class Clip(val uri: Uri) : Source
-        class TikTok(val link: TikTokLink) : Source
+        class TikTok(val link: TikTokLink, val shared: Boolean) : Source
     }
     private var pending: Source? = null
     private var sessionToken = ""
@@ -74,6 +74,8 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playbackLink(): Uri? = (pending as? Source.TikTok)?.link?.let { Uri.parse(it.url.toString()) }
+
+    fun fromShareSheet() = (pending as? Source.TikTok)?.shared == true
 
     fun playbackToken(input: String?): String {
         if (input != null) sessionToken = input.trim()
@@ -190,7 +192,7 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
         val link = TikTokLink.fromText(cleaned)
         if (link != null) {
             dismissRecognition()
-            pending = Source.TikTok(link)
+            pending = Source.TikTok(link, shared)
             _recognition.value = Recognition.ConfirmLink(link.url.toString())
         } else if (shared || TrackDownloader.extractUrl(cleaned) != null) {
             enqueueDownload(cleaned)

@@ -29,9 +29,9 @@ sealed interface Recognition {
     data object Listening : Recognition
     data object CaptureFailed : Recognition
     data object Silent : Recognition
-    enum class Source { AUDIO, TIKTOK }
+    data object Conflict : Recognition
     data class Match(
-        val title: String, val artist: String, val source: Source = Source.AUDIO
+        val title: String, val artist: String, val tentative: Boolean = false
     ) : Recognition
     data object NoMatch : Recognition
     data object InvalidFile : Recognition
@@ -73,7 +73,7 @@ internal class AudD(http: OkHttpClient = OkHttpClient()) {
     suspend fun recognize(clip: File, token: String): Recognition = execute(request(clip, token))
 
     suspend fun recognize(page: TikTokPage, token: String): Recognition =
-        linkResult(execute(request(page, token)), page.hint)
+        linkResult(execute(request(page, token)))
 
     private suspend fun execute(request: Request): Recognition =
         suspendCancellableCoroutine { continuation ->
@@ -96,9 +96,8 @@ internal class AudD(http: OkHttpClient = OkHttpClient()) {
         }
 }
 
-internal fun linkResult(result: Recognition, hint: Recognition.Match? = null): Recognition = when {
-    result is Recognition.Match -> result
-    hint != null -> hint
+internal fun linkResult(result: Recognition): Recognition = when {
+    result is Recognition.Match -> result.copy(tentative = true)
     result == Recognition.TokenError || result == Recognition.KeyRequired -> result
     else -> Recognition.LinkFailure(noMatch = result == Recognition.NoMatch)
 }
