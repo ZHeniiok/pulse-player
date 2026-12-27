@@ -1,0 +1,65 @@
+package com.pulse.player.recognition
+
+import okio.Buffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class AudDTest {
+    @Test fun recognizesTrackAndPreservesUnicode() {
+        val body = """{"status":"success","result":{"title":" Літо ","artist":"A & Б","album":"Extra"}}"""
+        assertEquals(Recognition.Match("Літо", "A & Б"), parseResponse(200, body))
+    }
+
+    @Test fun handlesMissingArtist() {
+        val body = """{"status":"success","result":{"title":"Track","artist":null}}"""
+        assertEquals(Recognition.Match("Track", ""), parseResponse(200, body))
+    }
+
+    @Test fun distinguishesNoMatchFromBadData() {
+        assertEquals(Recognition.NoMatch, parseResponse(200, """{"status":"success","result":null}"""))
+        assertEquals(Recognition.NoMatch, parseResponse(200, errorBody(300)))
+        assertEquals(Recognition.InvalidFile, parseResponse(200, errorBody(500)))
+        assertEquals(Recognition.InvalidFile, parseResponse(413, ""))
+    }
+
+    @Test fun handlesQuotaAndAuthenticationErrors() {
+        assertEquals(Recognition.TokenError, parseResponse(200, errorBody(901)))
+        assertEquals(Recognition.TokenError, parseResponse(400, errorBody(900)))
+        assertEquals(Recognition.TokenError, parseResponse(429, ""))
+    }
+
+    @Test fun handlesUnexpectedResponses() {
+        for (body in listOf("offline", "[]", "{}", """{"status":"success","result":{}}""")) {
+            assertEquals(Recognition.Unavailable, parseResponse(200, body))
+        }
+        assertEquals(Recognition.Unavailable, parseResponse(503, ""))
+    }
+
+    @Test fun usesOnlyTheClipWithGenericFilenameAndTokenInPostBody() {
+        val file = File.createTempFile("private-name", ".m4a")
+        try {
+            file.writeText("clip-data")
+            val api = AudD()
+            for ((key, expected) in listOf("" to "test", " custom " to "custom")) {
+                val request = api.request(file, key)
+                assertEquals("POST", request.method)
+                assertEquals("https://api.audd.io/", request.url.toString())
+                val buffer = Buffer()
+                request.body!!.writeTo(buffer)
+                val form = buffer.readUtf8()
+                assertTrue(form.contains("name=\"api_token\""))
+                assertTrue(form.contains("\r\n\r\n$expected\r\n"))
+                assertTrue(form.contains("name=\"file\"; filename=\"clip.m4a\""))
+                assertTrue(form.contains("clip-data"))
+                assertFalse(form.contains(file.name))
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun errorBody(code: Int) = """{"status":"error","error":{"error_code":$code}}"""
+}

@@ -1,0 +1,92 @@
+package com.pulse.player.recognition
+
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.Response
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+
+sealed interface Recognition {
+    data object Confirm : Recognition
+    data object Working : Recognition
+    data class Match(val title: String, val artist: String) : Recognition
+    data object NoMatch : Recognition
+    data object InvalidFile : Recognition
+    data object TokenError : Recognition
+    data object Unavailable : Recognition
+}
+
+internal class AudD {
+    private val client = OkHttpClient.Builder()
+        .callTimeout(25, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .retryOnConnectionFailure(false)
+        .build()
+
+    internal fun request(clip: File, token: String): Request {
+        val form = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("api_token", token.trim().ifEmpty { "test" })
+            .addFormDataPart("file", "clip.m4a", clip.asRequestBody("audio/mp4".toMediaType()))
+            .build()
+        return Request.Builder().url("https://api.audd.io/").post(form).build()
+    }
+
+    suspend fun recognize(clip: File, token: String): Recognition =
+        suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request(clip, token))
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resume(Recognition.Unavailable)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = try {
+                        response.use { parseResponse(it.code, it.body?.string().orEmpty()) }
+                    } catch (_: IOException) {
+                        Recognition.Unavailable
+                    }
+                    continuation.resume(result)
+                }
+            })
+        }
+}
+
+internal fun parseResponse(httpCode: Int, body: String): Recognition {
+    if (httpCode in listOf(401, 402, 403, 429)) return Recognition.TokenError
+    if (httpCode == 413) return Recognition.InvalidFile
+    if (httpCode >= 500) return Recognition.Unavailable
+    return try {
+        val data = Json.parseToJsonElement(body).jsonObject
+        if (data["status"]?.jsonPrimitive?.content != "success" || httpCode !in 200..299) {
+            return when (data["error"]?.jsonObject?.get("error_code")?.jsonPrimitive?.intOrNull) {
+                900, 901, 902 -> Recognition.TokenError
+                300 -> Recognition.NoMatch
+                400, 500 -> Recognition.InvalidFile
+                else -> Recognition.Unavailable
+            }
+        }
+        val result = data["result"] ?: return Recognition.Unavailable
+        if (result == JsonNull) return Recognition.NoMatch
+        val title = result.jsonObject["title"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+        val artist = result.jsonObject["artist"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+        if (title.isBlank()) Recognition.Unavailable else Recognition.Match(title, artist)
+    } catch (_: IllegalArgumentException) {
+        Recognition.Unavailable
+    }
+}

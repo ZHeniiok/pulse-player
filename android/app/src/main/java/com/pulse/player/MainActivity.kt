@@ -3,6 +3,7 @@ package com.pulse.player
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -27,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import com.pulse.player.ui.components.RecognitionDialog
 import com.pulse.player.ui.components.MiniPlayer
 import com.pulse.player.ui.screens.HomeScreen
 import com.pulse.player.ui.screens.NowPlayingScreen
@@ -40,6 +43,10 @@ class MainActivity : ComponentActivity() {
     private val viewModel: PulseViewModel by viewModels()
     private val activeTabFlow = MutableStateFlow(PulseTab.MUSIC)
 
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.selectClip(uri, shared = false)
+    }
+
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* granted or declined */ }
@@ -48,7 +55,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
+        } else if (savedInstanceState.getBoolean("downloads")) {
+            activeTabFlow.value = PulseTab.DOWNLOADS
+        }
 
         setContent {
             PulsePlayerTheme {
@@ -66,6 +77,15 @@ class MainActivity : ComponentActivity() {
                 val syncState by viewModel.syncState.collectAsState()
                 val language by viewModel.language.collectAsState()
                 val selectedTab by activeTabFlow.collectAsState()
+                val recognition by viewModel.recognition.collectAsState()
+
+                recognition?.let { state ->
+                    RecognitionDialog(
+                        state, language,
+                        onIdentify = viewModel::identifyClip,
+                        onDismiss = viewModel::dismissRecognition
+                    )
+                }
 
                 var showNowPlaying by rememberSaveable { mutableStateOf(false) }
                 val palette = rememberArtworkPalette(currentTrack?.artworkPath)
@@ -98,6 +118,9 @@ class MainActivity : ComponentActivity() {
                         onSearchChange = viewModel::setSearchQuery,
                         onToggleOnlyFavorites = viewModel::toggleOnlyFavorites,
                         onDownloadUrl = viewModel::submitQueryOrUrl,
+                        onIdentifyFile = {
+                            filePicker.launch(arrayOf("audio/*", "video/*", "application/ogg"))
+                        },
                         onSelectSearchResult = { item ->
                             viewModel.enqueueDownload(item.url)
                         },
@@ -158,13 +181,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("downloads", activeTabFlow.value == PulseTab.DOWNLOADS)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIncomingIntent(intent)
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val type = intent.type.orEmpty()
+        if (type.startsWith("audio/") || type.startsWith("video/") || type == "application/ogg") {
+            val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            activeTabFlow.value = PulseTab.DOWNLOADS
+            viewModel.selectClip(uri, shared = true)
+        } else if (type == "text/plain") {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!sharedText.isNullOrBlank()) {
                 activeTabFlow.value = PulseTab.DOWNLOADS

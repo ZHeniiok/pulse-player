@@ -2,6 +2,7 @@ package com.pulse.player
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pulse.player.data.DownloadState
@@ -12,9 +13,12 @@ import com.pulse.player.download.SearchResultItem
 import com.pulse.player.download.TrackDownloader
 import com.pulse.player.player.PlaybackState
 import com.pulse.player.player.PlayerController
+import com.pulse.player.recognition.Recognition
+import com.pulse.player.recognition.SongRecognizer
 import com.pulse.player.sync.PulseSyncManager
 import com.pulse.player.sync.SyncUiState
 import com.pulse.player.ui.i18n.AppLanguage
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +49,40 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
         AppLanguage.fromCode(appPrefs.getString("app_lang", AppLanguage.EN.code))
     )
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
+    private val recognizer = SongRecognizer(application)
+    private val _recognition = MutableStateFlow<Recognition?>(null)
+    val recognition = _recognition.asStateFlow()
+    private var recognitionJob: Job? = null
+    private var pendingClip: Uri? = null
+    private var sessionToken = ""
+
+    fun selectClip(uri: Uri?, shared: Boolean) {
+        dismissRecognition()
+        if (uri == null || uri.scheme != "content" || uri.authority.isNullOrBlank()) {
+            _recognition.value = Recognition.InvalidFile
+            return
+        }
+        pendingClip = uri
+        // A different app can send an intent without a tap on our file picker.
+        if (shared) _recognition.value = Recognition.Confirm else identifyClip()
+    }
+
+    fun identifyClip(token: String? = null) {
+        val uri = pendingClip ?: return
+        if (token != null) sessionToken = token.trim()
+        recognitionJob?.cancel()
+        _recognition.value = Recognition.Working
+        recognitionJob = viewModelScope.launch {
+            _recognition.value = recognizer.identify(uri, sessionToken)
+        }
+    }
+
+    fun dismissRecognition() {
+        recognitionJob?.cancel()
+        pendingClip = null
+        _recognition.value = null
+    }
 
     fun setLanguage(lang: AppLanguage) {
         appPrefs.edit().putString("app_lang", lang.code).apply()

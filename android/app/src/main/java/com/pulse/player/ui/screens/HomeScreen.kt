@@ -83,6 +83,7 @@ import com.pulse.player.data.DownloadState
 import com.pulse.player.data.DownloadTask
 import com.pulse.player.data.Track
 import com.pulse.player.player.PlaybackState
+import com.pulse.player.ui.components.IdentifyButton
 import com.pulse.player.ui.components.TrackArtwork
 import com.pulse.player.ui.theme.ArtworkPalette
 import com.pulse.player.ui.theme.PulseAccent
@@ -124,6 +125,7 @@ fun HomeScreen(
     onSearchChange: (String) -> Unit,
     onToggleOnlyFavorites: () -> Unit,
     onDownloadUrl: (String) -> Unit,
+    onIdentifyFile: () -> Unit,
     onSelectSearchResult: (SearchResultItem) -> Unit,
     onClearSearchResults: () -> Unit,
     onDismissDownload: (String) -> Unit,
@@ -514,6 +516,8 @@ fun HomeScreen(
                                 fontSize = 15.sp
                             )
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        IdentifyButton(language, onIdentifyFile)
                     }
                 }
 
