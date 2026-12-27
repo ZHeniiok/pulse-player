@@ -21,9 +21,10 @@ import kotlin.coroutines.resumeWithException
 
 class SongRecognizer(private val context: Context) {
     private val api = AudD()
+    private val tikTok = TikTokResolver()
 
     internal suspend fun identify(link: TikTokLink, token: String): Recognition =
-        api.recognize(link, token)
+        api.recognize(tikTok.resolve(link), token)
 
     suspend fun identify(uri: Uri, token: String): Recognition {
         if (uri.scheme != "content" || uri.authority.isNullOrBlank()) return Recognition.InvalidFile

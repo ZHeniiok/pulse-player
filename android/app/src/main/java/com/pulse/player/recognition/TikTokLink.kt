@@ -15,14 +15,17 @@ internal class TikTokLink private constructor(val url: HttpUrl) {
         fun fromText(text: String): TikTokLink? =
             links.findAll(text).firstNotNullOfOrNull { match ->
                 val raw = match.value.trimEnd('.', ',', ':', ';', '!', ')', ']', '}', '\'', '…', '。')
-                val url = raw.toHttpUrlOrNull() ?: return@firstNotNullOfOrNull null
-                if (url.host !in hosts || url.username.isNotEmpty() || url.password.isNotEmpty() ||
-                    url.port != HttpUrl.defaultPort(url.scheme)
-                ) return@firstNotNullOfOrNull null
-                TikTokLink(
-                    url.newBuilder().scheme("https").port(443)
-                        .query(null).fragment(null).build()
-                )
+                raw.toHttpUrlOrNull()?.let(::fromUrl)
             }
+
+        fun fromUrl(url: HttpUrl): TikTokLink? {
+            if (url.host !in hosts || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                url.port != HttpUrl.defaultPort(url.scheme)
+            ) return null
+            return TikTokLink(
+                url.newBuilder().scheme("https").port(443)
+                    .query(null).fragment(null).build()
+            )
+        }
     }
 }

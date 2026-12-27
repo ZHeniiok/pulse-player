@@ -58,9 +58,14 @@ fun RecognitionDialog(
     val canCancel = state == Recognition.Working || state == Recognition.Confirm ||
         state is Recognition.ConfirmLink
     val heading = when (state) {
-        is Recognition.Match -> str.found
+        is Recognition.Match -> when (state.source) {
+            Recognition.Source.AUDIO -> str.found
+            Recognition.Source.TIKTOK -> str.trackCredit
+            Recognition.Source.CAPTION -> str.linkTitle
+        }
         is Recognition.ConfirmLink, is Recognition.LinkFailure -> str.linkTitle
-        Recognition.Working, Recognition.TokenError -> "AudD"
+        Recognition.Working -> "Pulse"
+        Recognition.TokenError -> "AudD"
         else -> str.identify
     }
     AlertDialog(
@@ -84,6 +89,9 @@ fun RecognitionDialog(
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     is Recognition.Match -> {
+                        if (state.source == Recognition.Source.CAPTION) {
+                            Text(str.captionCredit, color = PulseTextSecondary, fontSize = 13.sp)
+                        }
                         Text(state.title, fontSize = 21.sp, lineHeight = 26.sp)
                         if (state.artist.isNotBlank()) Text(state.artist, color = PulseCyan)
                     }

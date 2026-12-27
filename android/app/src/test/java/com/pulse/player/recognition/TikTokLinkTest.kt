@@ -36,7 +36,7 @@ class TikTokLinkTest {
 
     @Test fun postsOnlyTheUrlAndTokenForSharedLinks() {
         val link = requireNotNull(TikTokLink.fromText("private caption https://vt.tiktok.com/AbC/?id=secret"))
-        val request = AudD().request(link, "")
+        val request = AudD().request(TikTokPage(link), "")
         val buffer = Buffer()
         request.body!!.writeTo(buffer)
         val form = buffer.readUtf8()

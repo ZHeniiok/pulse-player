@@ -10,7 +10,7 @@
 
 ### Android (`/android`)
 - **Song recognition** (source builds after v1.2.0). Copy the artist and title when a match is found.
-  - **TikTok links**. Choose **Share → Pulse Player** in TikTok or paste a link in **Downloads**. After confirmation, Pulse sends the link to [AudD](https://docs.audd.io/) without the caption or tracking parameters. The video bypasses the download queue. If the service cannot read the page or identify the song, you can pick a saved file directly from the result dialog.
+  - **TikTok links**. Choose **Share → Pulse Player** in TikTok or paste a link in **Downloads**. After confirmation, Pulse opens the public post to look up the soundtrack and sends its link (or the post URL if unavailable) to [AudD](https://docs.audd.io/). The video bypasses the download queue. If audio identification fails, Pulse can show a TikTok track credit or an explicit artist and title in the caption. The result shows its source. For unrecognized posts you can select a saved file.
   - **Audio and video files**. Choose **Downloads → Identify a song from a file** or share a file with Pulse Player and confirm. The phone extracts up to the first 12 seconds of audio and sends the clip to AudD. Pulse deletes the temporary clip after the request and leaves the original untouched.
   - Demo mode allows up to 10 requests per day. If you hit the limit, you can enter a [personal AudD token](https://dashboard.audd.io/) for the session. Remixes and clips with loud speech may be harder to identify.
 - **Universal Dynamic Island / Live Capsule Support**:

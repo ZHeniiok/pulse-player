@@ -25,7 +25,10 @@ sealed interface Recognition {
     data class ConfirmLink(val url: String) : Recognition
     data class LinkFailure(val noMatch: Boolean) : Recognition
     data object Working : Recognition
-    data class Match(val title: String, val artist: String) : Recognition
+    enum class Source { AUDIO, TIKTOK, CAPTION }
+    data class Match(
+        val title: String, val artist: String, val source: Source = Source.AUDIO
+    ) : Recognition
     data object NoMatch : Recognition
     data object InvalidFile : Recognition
     data object TokenError : Recognition
@@ -44,8 +47,10 @@ internal class AudD {
             .addFormDataPart("file", "clip.m4a", clip.asRequestBody("audio/mp4".toMediaType())))
     }
 
-    internal fun request(link: TikTokLink, token: String): Request =
-        request(token, MultipartBody.Builder().addFormDataPart("url", link.url.toString()))
+    internal fun request(page: TikTokPage, token: String): Request {
+        val target = page.sound ?: page.link.url
+        return request(token, MultipartBody.Builder().addFormDataPart("url", target.toString()))
+    }
 
     private fun request(token: String, fields: MultipartBody.Builder): Request {
         val form = fields.setType(MultipartBody.FORM)
@@ -56,8 +61,8 @@ internal class AudD {
 
     suspend fun recognize(clip: File, token: String): Recognition = execute(request(clip, token))
 
-    suspend fun recognize(link: TikTokLink, token: String): Recognition =
-        linkResult(execute(request(link, token)))
+    suspend fun recognize(page: TikTokPage, token: String): Recognition =
+        linkResult(execute(request(page, token)), page.hint)
 
     private suspend fun execute(request: Request): Recognition =
         suspendCancellableCoroutine { continuation ->
@@ -80,8 +85,10 @@ internal class AudD {
         }
 }
 
-internal fun linkResult(result: Recognition): Recognition = when (result) {
-    is Recognition.Match, Recognition.TokenError -> result
+internal fun linkResult(result: Recognition, hint: Recognition.Match? = null): Recognition = when {
+    result is Recognition.Match -> result
+    hint != null -> hint
+    result == Recognition.TokenError -> result
     else -> Recognition.LinkFailure(noMatch = result == Recognition.NoMatch)
 }
 
