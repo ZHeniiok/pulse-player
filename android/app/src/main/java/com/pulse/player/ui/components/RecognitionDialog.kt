@@ -2,6 +2,12 @@ package com.pulse.player.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.pulse.player.recognition.AudDKeyStore
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
@@ -51,7 +57,7 @@ fun RecognitionDialog(
     state: Recognition,
     language: AppLanguage,
     onIdentify: (String?) -> Unit,
-    onListen: ((String?) -> Unit)?,
+    onListen: ((String?, Boolean) -> Unit)?,
     liveResult: Boolean,
     onPickFile: () -> Unit,
     onDismiss: () -> Unit
@@ -62,6 +68,41 @@ fun RecognitionDialog(
     val browser = LocalUriHandler.current
     var showKey by remember(state) { mutableStateOf(false) }
     var token by remember(state) { mutableStateOf("") }
+    val context = LocalContext.current
+    val keys = remember(context) { AudDKeyStore(context) }
+    var saved by remember(state) { mutableStateOf(keys.hasToken()) }
+    var rememberKey by remember(state) { mutableStateOf(false) }
+    var saveFailed by remember(state) { mutableStateOf(false) }
+    var doubleCheck by remember(state) { mutableStateOf(false) }
+    var showListening by remember(state) { mutableStateOf(state !is Recognition.ConfirmLink) }
+
+    fun submit(action: (String?) -> Unit) {
+        val input = token.trim().takeIf { it.isNotEmpty() }
+        if (rememberKey && input != null && !keys.save(input)) {
+            saveFailed = true
+            return
+        }
+        action(input)
+    }
+
+    @Composable
+    fun KeyOptions() {
+        TextButton(onClick = { browser.openUri("https://dashboard.audd.io/") }) {
+            Text("dashboard.audd.io")
+        }
+        TokenField(token) { token = it }
+        if (token.isNotBlank()) {
+            Choice(capture.save, rememberKey) { rememberKey = it; saveFailed = false }
+        }
+        if (saveFailed) Text(capture.saveError)
+        if (saved) TextButton(onClick = {
+            keys.forget()
+            saved = false
+            token = ""
+            rememberKey = false
+        }) { Text(capture.forget) }
+    }
+
     val canCancel = state == Recognition.Listening || state == Recognition.Working || state == Recognition.Confirm ||
         state is Recognition.ConfirmLink
     val heading = when (state) {
@@ -70,7 +111,7 @@ fun RecognitionDialog(
         Recognition.Working -> "Pulse"
         Recognition.Listening, Recognition.CaptureFailed, Recognition.Silent,
         Recognition.NoMatch, Recognition.Conflict -> if (onListen != null) str.linkTitle else str.identify
-        Recognition.TokenError, Recognition.KeyRequired -> "AudD"
+        Recognition.TokenError, Recognition.Quota, Recognition.AccessDenied, Recognition.KeyRequired -> "AudD"
         else -> str.identify
     }
     AlertDialog(
@@ -82,18 +123,12 @@ fun RecognitionDialog(
                 when (state) {
                     Recognition.Confirm -> Text(str.privacy)
                     is Recognition.ConfirmLink -> {
-                        if (onListen != null) Text(capture.privacy)
-                        Text(state.url, color = PulseCyan, fontSize = 13.sp)
+                        Text(str.linkPrivacy)
+                        Text(state.url, color = PulseCyan, fontSize = 13.sp, maxLines = 2)
                         TextButton(onClick = { showKey = !showKey }) {
-                            Text(if (onListen == null) "AudD API token" else capture.byLink + " · AudD")
+                            Text("AudD API token" + if (saved) " ✓" else "")
                         }
-                        if (showKey || onListen == null) Text(str.linkPrivacy)
-                        if (showKey) {
-                            TokenField(token) { token = it }
-                            if (onListen != null) {
-                                TextButton(onClick = { onIdentify(token) }) { Text(capture.byLink) }
-                            }
-                        }
+                        if (showKey) KeyOptions()
                     }
                     Recognition.Listening -> {
                         Text(capture.listening)
@@ -102,7 +137,7 @@ fun RecognitionDialog(
                     Recognition.CaptureFailed, Recognition.Silent -> {
                         Text(if (state == Recognition.Silent) capture.silent else capture.failed)
                         Text(str.privacy, color = PulseTextSecondary)
-                        TextButton(onClick = { onDismiss(); onPickFile() }) { Text(str.identify) }
+                        TextButton(onClick = { onPickFile() }) { Text(str.identify) }
                     }
                     is Recognition.LinkFailure -> {
                         Text(if (state.noMatch) str.noMatch else str.linkError)
@@ -115,44 +150,52 @@ fun RecognitionDialog(
                     is Recognition.Match -> {
                         Text(state.title, fontSize = 21.sp, lineHeight = 26.sp)
                         if (state.artist.isNotBlank()) Text(state.artist, color = PulseCyan)
-                        if (onListen != null) {
-                            TextButton(onClick = { onListen(null) }) { Text(capture.listen) }
-                        }
                     }
                     Recognition.Conflict -> Text(capture.conflict)
                     Recognition.NoMatch -> Text(str.noMatch)
                     Recognition.InvalidFile -> Text(str.invalidFile)
                     Recognition.Unavailable -> Text(str.unavailable)
-                    Recognition.TokenError, Recognition.KeyRequired -> {
-                        Text(if (state == Recognition.KeyRequired) str.keyRequired else str.tokenError)
-                        TextButton(onClick = { browser.openUri("https://dashboard.audd.io/") }) {
-                            Text("dashboard.audd.io")
-                        }
-                        TokenField(token) { token = it }
+                    Recognition.TokenError, Recognition.Quota, Recognition.AccessDenied, Recognition.KeyRequired -> {
+                        Text(when (state) {
+                            Recognition.KeyRequired -> str.keyRequired
+                            Recognition.Quota -> capture.quota
+                            Recognition.AccessDenied -> capture.denied
+                            else -> str.tokenError
+                        })
+                        KeyOptions()
                         if (state == Recognition.KeyRequired) {
                             Text(str.privacy, color = PulseTextSecondary)
-                            TextButton(onClick = { onDismiss(); onPickFile() }) { Text(str.identify) }
+                            TextButton(onClick = { onPickFile() }) { Text(str.identify) }
                         }
                     }
+                }
+                if (onListen != null && (state is Recognition.LinkFailure || state is Recognition.Match ||
+                    state is Recognition.ConfirmLink || state == Recognition.NoMatch || state == Recognition.Conflict ||
+                    state == Recognition.CaptureFailed || state == Recognition.Silent)) {
+                    if (showListening) {
+                        Text(capture.privacy, color = PulseTextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+                        Choice(capture.doubleCheck, doubleCheck) { doubleCheck = it }
+                    }
+                    OutlinedButton(onClick = {
+                        if (showListening) submit { onListen(it, doubleCheck) } else showListening = true
+                    }) { Text(capture.listen) }
                 }
             }
         },
         confirmButton = {
             when (state) {
-                is Recognition.ConfirmLink -> TextButton(onClick = {
-                    (onListen ?: onIdentify)(if (showKey) token else null)
-                }) { Text(if (onListen == null) str.recognize else capture.listen) }
+                is Recognition.ConfirmLink -> Button(onClick = { submit(onIdentify) }) { Text(capture.fromVideo) }
                 Recognition.Confirm -> TextButton(onClick = { onIdentify(null) }) { Text(str.recognize) }
-                Recognition.CaptureFailed, Recognition.Silent, Recognition.NoMatch, Recognition.Conflict -> {
-                    if (onListen != null) TextButton(onClick = { onListen(null) }) { Text(capture.listen) }
-                }
                 is Recognition.LinkFailure -> TextButton(onClick = {
-                    onDismiss()
                     onPickFile()
                 }) { Text(str.identify) }
-                Recognition.Unavailable -> TextButton(onClick = { (onListen ?: onIdentify)(null) }) { Text(str.retry) }
-                Recognition.TokenError, Recognition.KeyRequired ->
-                    TextButton(enabled = token.isNotBlank(), onClick = { (if (liveResult) onListen ?: onIdentify else onIdentify)(token) }) { Text(str.retry) }
+                Recognition.Unavailable -> TextButton(onClick = { if (liveResult && onListen != null) onListen(null, false) else onIdentify(null) }) { Text(str.retry) }
+                Recognition.TokenError, Recognition.Quota, Recognition.AccessDenied, Recognition.KeyRequired ->
+                    TextButton(enabled = token.isNotBlank(), onClick = {
+                        submit { key ->
+                            if (liveResult && onListen != null) onListen(key, false) else onIdentify(key)
+                        }
+                    }) { Text(str.retry) }
                 is Recognition.Match -> TextButton(onClick = {
                     val song = listOf(state.artist, state.title).filter { it.isNotBlank() }.joinToString(" — ")
                     clipboard.setText(AnnotatedString(song))
@@ -165,6 +208,14 @@ fun RecognitionDialog(
             TextButton(onClick = onDismiss) { Text(if (canCancel) str.cancel else str.close) }
         }
     )
+}
+
+@Composable
+private fun Choice(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(label, fontSize = 14.sp)
+    }
 }
 
 @Composable

@@ -15,6 +15,7 @@ import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -23,6 +24,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import com.pulse.player.MainActivity
 import com.pulse.player.R
+import com.pulse.player.ShareActivity
 import com.pulse.player.ui.i18n.AppLanguage
 import com.pulse.player.ui.i18n.captureStrings
 import com.pulse.player.ui.i18n.recognitionStrings
@@ -34,6 +36,23 @@ internal object PlaybackSession {
     var id = 0L
         private set
     var token = ""
+    var shared = false
+    var link: Uri? = null
+    var doubleCheck = false
+    private var retryClips: List<ByteArray>? = null
+    private var expires = 0L
+
+    fun retainForRetry(clips: List<ByteArray>) {
+        retryClips = clips
+        expires = SystemClock.elapsedRealtime() + 180_000
+        val current = id
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (id == current) retryClips = null
+        }, 180_000)
+    }
+
+    fun takeRetry() = retryClips?.takeIf { SystemClock.elapsedRealtime() < expires }.also { retryClips = null }
+
     val packages = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go")
 
     fun installed(context: Context): Map<String, Int> = packages.mapNotNull { name ->
@@ -46,6 +65,10 @@ internal object PlaybackSession {
 
     fun clear(context: Context) {
         id++
+        retryClips = null
+        shared = false
+        link = null
+        doubleCheck = false
         state.value = null
         token = ""
         context.stopService(Intent(context, PlaybackRecognitionService::class.java))
@@ -119,7 +142,8 @@ class PlaybackRecognitionService : Service() {
         try {
             val clips = try {
                 projection.registerCallback(callback, Handler(Looper.getMainLooper()))
-                withContext(Dispatchers.IO) { sample(projection, uid) }
+                val doubleCheck = PlaybackSession.doubleCheck
+                withContext(Dispatchers.IO) { sample(projection, uid, doubleCheck) }
             } finally {
                 projection.unregisterCallback(callback)
                 projection.stop()
@@ -134,10 +158,12 @@ class PlaybackRecognitionService : Service() {
             notifications.notify(9142, notification(strings.working, true))
             val api = AudD()
             val token = PlaybackSession.token
-            finish(request, recognizePlayback(clips) { wav ->
+            val result = recognizePlayback(clips) { wav ->
                 if (request != PlaybackSession.id) throw CancellationException()
                 api.recognize(wav, token)
-            })
+            }
+            if (request == PlaybackSession.id && result.isAccessError()) PlaybackSession.retainForRetry(clips)
+            finish(request, result)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -151,7 +177,7 @@ class PlaybackRecognitionService : Service() {
         }
     }
 
-    private suspend fun sample(projection: MediaProjection, uid: Int): List<ByteArray> {
+    private suspend fun sample(projection: MediaProjection, uid: Int, doubleCheck: Boolean): List<ByteArray> {
         check(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         val config = AudioPlaybackCaptureConfiguration.Builder(projection).addMatchingUid(uid).build()
         val min = AudioRecord.getMinBufferSize(PlaybackSample.RATE, AudioFormat.CHANNEL_IN_STEREO,
@@ -173,7 +199,7 @@ class PlaybackRecognitionService : Service() {
                 check(count >= 0)
                 if (count == 0) delay(10) else sample.append(block, count)
             }
-            return sample.clips()
+            return sample.clips(doubleCheck)
         } finally {
             recorder.release()
         }
@@ -191,7 +217,10 @@ class PlaybackRecognitionService : Service() {
             Recognition.Silent -> labels.silent
             Recognition.NoMatch -> strings.noMatch
             Recognition.CaptureFailed -> labels.failed
-            Recognition.KeyRequired, Recognition.TokenError -> strings.tokenError
+            Recognition.KeyRequired -> strings.keyRequired
+            Recognition.Quota -> labels.quota
+            Recognition.AccessDenied -> labels.denied
+            Recognition.TokenError -> strings.tokenError
             else -> strings.unavailable
         }
         if (notifications.areNotificationsEnabled()) {
@@ -200,8 +229,9 @@ class PlaybackRecognitionService : Service() {
     }
 
     private fun notification(text: String, active: Boolean): android.app.Notification {
-        val open = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val open = if (PlaybackSession.shared) Intent(this, ShareActivity::class.java)
+            else Intent(this, MainActivity::class.java)
+        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val builder = NotificationCompat.Builder(this, "identify")
             .setSmallIcon(R.drawable.ic_pulse_notification)
             .setContentTitle("Pulse · TikTok").setContentText(text)

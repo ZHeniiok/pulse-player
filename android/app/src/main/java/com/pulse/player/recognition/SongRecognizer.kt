@@ -22,13 +22,23 @@ import kotlin.coroutines.resumeWithException
 class SongRecognizer(private val context: Context) {
     private val api = AudD()
     private val tikTok = TikTokResolver()
+    private val videos = TikTokVideo()
 
     internal suspend fun identify(link: TikTokLink, token: String): Recognition =
-        api.recognize(tikTok.resolve(link), token)
+        withContext(Dispatchers.IO) {
+            val video = tikTok.resolve(link).video ?: return@withContext Recognition.LinkFailure(false)
+            videos.withVideo(video, context.cacheDir) { file ->
+                linkResult(extractAndIdentify(Uri.fromFile(file), token))
+            } ?: Recognition.LinkFailure(false)
+        }
 
     suspend fun identify(uri: Uri, token: String): Recognition {
         if (uri.scheme != "content" || uri.authority.isNullOrBlank()) return Recognition.InvalidFile
-        return withContext(Dispatchers.IO) {
+        return extractAndIdentify(uri, token)
+    }
+
+    private suspend fun extractAndIdentify(uri: Uri, token: String): Recognition =
+        withContext(Dispatchers.IO) {
             try {
                 val clip = File.createTempFile("recognition-", ".m4a", context.cacheDir)
                 try {
@@ -50,7 +60,6 @@ class SongRecognizer(private val context: Context) {
                 Recognition.InvalidFile
             }
         }
-    }
 
     @androidx.annotation.OptIn(UnstableApi::class)
     private suspend fun exportAudio(uri: Uri, output: File) = withContext(Dispatchers.Main.immediate) {

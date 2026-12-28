@@ -17,6 +17,20 @@ class PlaybackMatchTest {
         recognizePlayback(windows) { if (it.first() == 0.toByte()) a else b }
     }
 
+    @Test fun oneFullClipByDefaultAndNoSecondRequestAfterQuotaError() = runBlocking {
+        val sample = PlaybackSample()
+        repeat(600) { sample.append(tone, tone.size) }
+        var calls = 0
+        assertEquals(candidate, recognizePlayback(sample.clips()) {
+            calls++
+            assertEquals(44 + 600 * tone.size * 2, it.size)
+            song
+        })
+        assertEquals(1, calls)
+        assertEquals(Recognition.Quota, recognizePlayback(sample.clips(true)) { calls++; Recognition.Quota })
+        assertEquals(2, calls)
+    }
+
     @Test fun confirmsOnlyConsistentArtistAndTitle() {
         assertEquals(song, compare(song, Recognition.Match(" SONG ", "artist")))
         assertEquals(Recognition.Conflict, compare(song, song.copy(artist = "Another")))
@@ -59,7 +73,7 @@ class PlaybackMatchTest {
         repeat(600) { sample.append(tone, tone.size / 2) }
         val next = ShortArray(PlaybackSample.BLOCK) { 350 }
         repeat(300) { sample.append(next, next.size) }
-        val clips = sample.clips()
+        val clips = sample.clips(doubleCheck = true)
         assertEquals(2, clips.size)
         for ((i, bytes) in clips.withIndex()) {
             val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)

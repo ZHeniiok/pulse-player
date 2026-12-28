@@ -26,9 +26,13 @@ class AudDTest {
     }
 
     @Test fun handlesQuotaAndAuthenticationErrors() {
-        assertEquals(Recognition.TokenError, parseResponse(200, errorBody(901)))
+        assertEquals(Recognition.Quota, parseResponse(200, errorBody(901)))
         assertEquals(Recognition.TokenError, parseResponse(400, errorBody(900)))
-        assertEquals(Recognition.TokenError, parseResponse(429, ""))
+        assertEquals(Recognition.Quota, parseResponse(429, ""))
+        assertEquals(Recognition.Quota, parseResponse(403, errorBody(901)))
+        assertEquals(Recognition.AccessDenied, parseResponse(403, "denied"))
+        assertEquals(Recognition.TokenError, parseResponse(429, errorBody(900)))
+        assertEquals(Recognition.Quota, linkResult(Recognition.Quota))
     }
 
     @Test fun handlesUnexpectedResponses() {

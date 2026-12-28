@@ -37,6 +37,8 @@ sealed interface Recognition {
     data object InvalidFile : Recognition
     data object KeyRequired : Recognition
     data object TokenError : Recognition
+    data object Quota : Recognition
+    data object AccessDenied : Recognition
     data object Unavailable : Recognition
 }
 
@@ -58,11 +60,6 @@ internal class AudD(http: OkHttpClient = OkHttpClient()) {
 
     suspend fun recognize(wav: ByteArray, token: String): Recognition = execute(request(wav, token))
 
-    internal fun request(page: TikTokPage, token: String): Request {
-        val target = page.sound ?: page.link.url
-        return request(token, MultipartBody.Builder().addFormDataPart("url", target.toString()))
-    }
-
     private fun request(token: String, fields: MultipartBody.Builder): Request {
         val form = fields.setType(MultipartBody.FORM)
             .addFormDataPart("api_token", token.trim().ifEmpty { "test" })
@@ -71,9 +68,6 @@ internal class AudD(http: OkHttpClient = OkHttpClient()) {
     }
 
     suspend fun recognize(clip: File, token: String): Recognition = execute(request(clip, token))
-
-    suspend fun recognize(page: TikTokPage, token: String): Recognition =
-        linkResult(execute(request(page, token)))
 
     private suspend fun execute(request: Request): Recognition =
         suspendCancellableCoroutine { continuation ->
@@ -98,12 +92,20 @@ internal class AudD(http: OkHttpClient = OkHttpClient()) {
 
 internal fun linkResult(result: Recognition): Recognition = when {
     result is Recognition.Match -> result.copy(tentative = true)
-    result == Recognition.TokenError || result == Recognition.KeyRequired -> result
+    result.isAccessError() || result == Recognition.Unavailable -> result
     else -> Recognition.LinkFailure(noMatch = result == Recognition.NoMatch)
 }
 
+internal fun Recognition.isAccessError() = this == Recognition.TokenError || this == Recognition.KeyRequired ||
+    this == Recognition.Quota || this == Recognition.AccessDenied
+
 internal fun parseResponse(httpCode: Int, body: String): Recognition {
-    if (httpCode in listOf(401, 402, 403, 429)) return Recognition.TokenError
+    val statusError = when (httpCode) {
+        401 -> Recognition.TokenError
+        402, 429 -> Recognition.Quota
+        403 -> Recognition.AccessDenied
+        else -> Recognition.Unavailable
+    }
     if (httpCode == 413) return Recognition.InvalidFile
     if (httpCode >= 500) return Recognition.Unavailable
     return try {
@@ -111,10 +113,13 @@ internal fun parseResponse(httpCode: Int, body: String): Recognition {
         if (data["status"]?.jsonPrimitive?.content != "success" || httpCode !in 200..299) {
             return when (data["error"]?.jsonObject?.get("error_code")?.jsonPrimitive?.intOrNull) {
                 19 -> Recognition.KeyRequired
-                900, 901, 902 -> Recognition.TokenError
+                900 -> Recognition.TokenError
+                901 -> Recognition.Quota
+                902 -> Recognition.AccessDenied
+                600 -> Recognition.InvalidFile
                 300 -> Recognition.NoMatch
                 400, 500 -> Recognition.InvalidFile
-                else -> Recognition.Unavailable
+                else -> statusError
             }
         }
         val result = data["result"] ?: return Recognition.Unavailable
@@ -123,6 +128,6 @@ internal fun parseResponse(httpCode: Int, body: String): Recognition {
         val artist = result.jsonObject["artist"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
         if (title.isBlank()) Recognition.Unavailable else Recognition.Match(title, artist)
     } catch (_: IllegalArgumentException) {
-        Recognition.Unavailable
+        statusError
     }
 }

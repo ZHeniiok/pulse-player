@@ -51,11 +51,11 @@ internal class PlaybackSample {
         }
     }
 
-    fun clips(): List<ByteArray> {
+    fun clips(doubleCheck: Boolean = false): List<ByteArray> {
         if (sound < MIN_SOUND) return emptyList()
         // Keep short clips intact. Only compare independent windows with enough signal in each.
         val middle = end / 2
-        if (end >= 10 * FPS) {
+        if (doubleCheck && end >= 10 * FPS) {
             val first = (0 until middle).count { audible[it] }
             if (minOf(first, sound - first) >= 4 * FPS) {
                 return listOf(wav(0, middle), wav(middle, end))

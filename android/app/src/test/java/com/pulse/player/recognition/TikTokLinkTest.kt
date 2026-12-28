@@ -34,20 +34,14 @@ class TikTokLinkTest {
         }
     }
 
-    @Test fun postsOnlyTheUrlAndTokenForSharedLinks() {
-        val link = requireNotNull(TikTokLink.fromText("private caption https://vt.tiktok.com/AbC/?id=secret"))
-        val request = AudD().request(TikTokPage(link), "")
+    @Test fun sharedUrlIsNeverPostedToAudD() {
+        val request = AudD().request("fake audio".toByteArray(), "")
         val buffer = Buffer()
         request.body!!.writeTo(buffer)
         val form = buffer.readUtf8()
-        assertEquals("https://api.audd.io/", request.url.toString())
-        assertEquals("POST", request.method)
-        assertTrue(form.contains("name=\"url\""))
-        assertTrue(form.contains("\r\n\r\nhttps://vt.tiktok.com/AbC/\r\n"))
-        assertTrue(form.contains("\r\n\r\ntest\r\n"))
-        assertFalse(form.contains("name=\"file\""))
-        assertFalse(form.contains("secret"))
-        assertFalse(form.contains("private caption"))
+        assertFalse(form.contains("name=\"url\""))
+        assertTrue(form.contains("name=\"file\""))
+        assertFalse(form.contains("tiktok.com"))
     }
 
     @Test fun offersFileFallbackForInaccessiblePagesAndUnmatchedSongs() {

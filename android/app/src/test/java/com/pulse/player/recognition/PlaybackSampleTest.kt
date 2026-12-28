@@ -44,7 +44,7 @@ class PlaybackSampleTest {
         val sample = PlaybackSample()
         repeat(850) { sample.append(signal, signal.size) }
         assertTrue(sample.full)
-        val clips = sample.clips()
+        val clips = sample.clips(doubleCheck = true)
         assertEquals(2, clips.size)
         assertEquals(44100 * 2 * 2 * 12, clips.sumOf { it.size - 44 })
     }

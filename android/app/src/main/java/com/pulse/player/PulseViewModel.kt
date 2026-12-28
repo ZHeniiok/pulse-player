@@ -2,8 +2,6 @@ package com.pulse.player
 
 import android.app.Application
 import android.content.Context
-import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pulse.player.data.DownloadState
 import com.pulse.player.data.DownloadTask
@@ -13,13 +11,10 @@ import com.pulse.player.download.SearchResultItem
 import com.pulse.player.download.TrackDownloader
 import com.pulse.player.player.PlaybackState
 import com.pulse.player.player.PlayerController
-import com.pulse.player.recognition.Recognition
-import com.pulse.player.recognition.SongRecognizer
 import com.pulse.player.recognition.TikTokLink
 import com.pulse.player.sync.PulseSyncManager
 import com.pulse.player.sync.SyncUiState
 import com.pulse.player.ui.i18n.AppLanguage
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,7 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-class PulseViewModel(application: Application) : AndroidViewModel(application) {
+class PulseViewModel(application: Application) : RecognitionViewModel(application) {
 
     private val pulseApp = application as PulseApplication
     private val repository = TrackRepository(application)
@@ -50,56 +45,6 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
         AppLanguage.fromCode(appPrefs.getString("app_lang", AppLanguage.EN.code))
     )
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
-
-    private val recognizer = SongRecognizer(application)
-    private val _recognition = MutableStateFlow<Recognition?>(null)
-    val recognition = _recognition.asStateFlow()
-    private var recognitionJob: Job? = null
-    private sealed interface Source {
-        class Clip(val uri: Uri) : Source
-        class TikTok(val link: TikTokLink, val shared: Boolean) : Source
-    }
-    private var pending: Source? = null
-    private var sessionToken = ""
-
-    fun selectClip(uri: Uri?, shared: Boolean) {
-        dismissRecognition()
-        if (uri == null || uri.scheme != "content" || uri.authority.isNullOrBlank()) {
-            _recognition.value = Recognition.InvalidFile
-            return
-        }
-        pending = Source.Clip(uri)
-        // A different app can send an intent without a tap on our file picker.
-        if (shared) _recognition.value = Recognition.Confirm else identifyClip()
-    }
-
-    fun playbackLink(): Uri? = (pending as? Source.TikTok)?.link?.let { Uri.parse(it.url.toString()) }
-
-    fun fromShareSheet() = (pending as? Source.TikTok)?.shared == true
-
-    fun playbackToken(input: String?): String {
-        if (input != null) sessionToken = input.trim()
-        return sessionToken
-    }
-
-    fun identifyClip(token: String? = null) {
-        val source = pending ?: return
-        if (token != null) sessionToken = token.trim()
-        recognitionJob?.cancel()
-        _recognition.value = Recognition.Working
-        recognitionJob = viewModelScope.launch {
-            _recognition.value = when (source) {
-                is Source.Clip -> recognizer.identify(source.uri, sessionToken)
-                is Source.TikTok -> recognizer.identify(source.link, sessionToken)
-            }
-        }
-    }
-
-    fun dismissRecognition() {
-        recognitionJob?.cancel()
-        pending = null
-        _recognition.value = null
-    }
 
     fun setLanguage(lang: AppLanguage) {
         appPrefs.edit().putString("app_lang", lang.code).apply()
@@ -191,9 +136,7 @@ class PulseViewModel(application: Application) : AndroidViewModel(application) {
         // Both Android shares and pasted links must bypass yt-dlp for TikTok.
         val link = TikTokLink.fromText(cleaned)
         if (link != null) {
-            dismissRecognition()
-            pending = Source.TikTok(link, shared)
-            _recognition.value = Recognition.ConfirmLink(link.url.toString())
+            selectLink(link, shared)
         } else if (shared || TrackDownloader.extractUrl(cleaned) != null) {
             enqueueDownload(cleaned)
         } else {

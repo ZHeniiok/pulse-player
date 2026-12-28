@@ -21,10 +21,10 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
-/** Only the sound URL is relevant. Captions and credits may describe a different recording. */
+/** Only use the downloadable video of the exact post. A music credit can refer to a different edit. */
 internal class TikTokPage(
     val link: TikTokLink,
-    val sound: HttpUrl? = null
+    val video: HttpUrl? = null
 )
 
 internal class TikTokResolver(client: OkHttpClient = OkHttpClient()) {
@@ -58,7 +58,7 @@ internal class TikTokResolver(client: OkHttpClient = OkHttpClient()) {
     private suspend fun readPage(url: HttpUrl): Page? = suspendCancellableCoroutine { cont ->
         val request = Request.Builder().url(url)
             .header("Accept", "text/html")
-            .header("User-Agent", "PulseLink/1.2.3 (Android; +https://github.com/ZHeniiok/pulse-player)")
+            .header("User-Agent", "PulseClip/1.2.5 (Android; +https://github.com/ZHeniiok/pulse-player)")
             .build()
         val call = http.newCall(request)
         cont.invokeOnCancellation { call.cancel() }
@@ -108,16 +108,19 @@ internal fun parseTikTokPage(link: TikTokLink, html: String): TikTokPage {
         info?.get("itemStruct") as? JsonObject
     } ?: return empty
     val id = postId.find(link.url.encodedPath)?.groupValues?.get(1)
-    if (id != null && id != item.field("id")) return empty
-    if (item.field("privateItem") == "true") return empty
-
-    val music = item["music"] as? JsonObject
-    if (music?.field("private") == "true") return empty
-    val sound = music?.field("playUrl")?.toHttpUrlOrNull()?.takeIf { url ->
-        url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
-            listOf("tiktokcdn.com", "tiktokcdn-us.com", "tiktok.com", "muscdn.com").any {
-                url.host == it || url.host.endsWith(".$it")
-            }
-    }
-    return TikTokPage(link, sound)
+    if (id == null || id != item.field("id") || item.field("privateItem") == "true") return empty
+    val controls = item["itemControl"] as? JsonObject
+    if (controls?.field("canDownload") in setOf("false", "0") || item.field("allowDownload") in setOf("false", "0") ||
+        item.field("isForPay") == "true" || (item["author"] as? JsonObject)?.field("privateAccount") == "true" ||
+        (item["music"] as? JsonObject)?.field("private") == "true") return empty
+    val video = item["video"] as? JsonObject ?: return empty
+    // No playback URL, separate music track, login cookies, or third-party download sites.
+    val address = video.field("downloadAddr").toHttpUrlOrNull()?.takeIf(::isTikTokMedia)
+    return TikTokPage(link, address)
 }
+
+internal fun isTikTokMedia(url: HttpUrl) =
+    url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
+        listOf("tiktokcdn.com", "tiktokcdn-us.com", "tiktok.com", "tiktokv.com").any {
+            url.host == it || url.host.endsWith(".$it")
+        }
