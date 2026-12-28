@@ -30,6 +30,15 @@ class ShareActivity : RecognitionActivity() {
         handleIncomingIntent(intent)
     }
 
+    override fun openSongSearch(query: String) {
+        startActivity(Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_SEARCH
+            putExtra(android.app.SearchManager.QUERY, query)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        })
+        closePrompt()
+    }
+
     override fun acceptMusicLink(text: String) {
         // Strip chooser flags and forward links to the player.
         startActivity(Intent(this, MainActivity::class.java).apply {

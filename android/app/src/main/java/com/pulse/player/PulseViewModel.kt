@@ -16,6 +16,9 @@ import com.pulse.player.sync.PulseSyncManager
 import com.pulse.player.sync.SyncUiState
 import com.pulse.player.ui.i18n.AppLanguage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -144,25 +147,33 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
         }
     }
 
+    val downloadInput = MutableStateFlow("")
+    private var searchJob: kotlinx.coroutines.Job? = null
+
+    fun searchMatch(query: String) {
+        downloadInput.value = query
+        searchTracksByName(query)
+    }
+
     private fun searchTracksByName(query: String) {
-        if (!pulseApp.engineReady.value) {
-            _toastMessage.value = "Рушій завантаження ще запускається, спробуй за 2 секунди..."
-            pulseApp.initDownloadEngine()
-            return
-        }
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
             _isSearching.value = true
             _searchResults.value = emptyList()
-            runCatching {
-                downloader.searchTracks(query, limit = 5)
-            }.onSuccess { results ->
-                _searchResults.value = results
-                if (results.isEmpty()) {
-                    _toastMessage.value = "Нічого не знайдено за запитом «$query»"
+            if (!pulseApp.engineReady.value) {
+                pulseApp.initDownloadEngine()
+                if (withTimeoutOrNull(15000) { pulseApp.engineReady.first { it } } == null) {
+                    _isSearching.value = false
+                    _toastMessage.value = "Рушій ще запускається, повтори пошук"
+                    return@launch
                 }
-            }.onFailure { err ->
-                _toastMessage.value = "Помилка пошуку: ${err.localizedMessage ?: "невідома"}"
             }
+            val response = runCatching { downloader.searchTracks(query, limit = 5) }
+            if (!isActive) return@launch
+            response.onSuccess { results ->
+                _searchResults.value = results
+                if (results.isEmpty()) _toastMessage.value = "Нічого не знайдено за запитом «$query»"
+            }.onFailure { _toastMessage.value = "Помилка пошуку: ${it.localizedMessage}" }
             _isSearching.value = false
         }
     }

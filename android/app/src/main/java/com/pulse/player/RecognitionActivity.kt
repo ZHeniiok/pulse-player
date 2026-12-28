@@ -18,6 +18,7 @@ import com.pulse.player.ui.i18n.AppLanguage
 
 abstract class RecognitionActivity : ComponentActivity() {
     protected abstract val viewModel: RecognitionViewModel
+    protected abstract fun openSongSearch(query: String)
     protected abstract fun acceptMusicLink(text: String)
     protected open fun closePrompt() = Unit
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -36,6 +37,10 @@ abstract class RecognitionActivity : ComponentActivity() {
             RecognitionDialog(
                 state, language,
                 onIdentify = viewModel::identifyClip,
+                onSearch = { query ->
+                    viewModel.dismissRecognition()
+                    openSongSearch(query)
+                },
                 isTikTok = viewModel.playbackLink() != null,
                 onDismiss = {
                     viewModel.dismissRecognition()

@@ -42,7 +42,7 @@ class MainActivity : RecognitionActivity() {
         removeInactiveShareCards()
         requestNotificationPermissionIfNeeded()
         if (savedInstanceState == null) {
-            handleIncomingIntent(intent)
+            routeIntent(intent)
         } else if (savedInstanceState.getBoolean("downloads")) {
             activeTabFlow.value = PulseTab.DOWNLOADS
         }
@@ -95,6 +95,8 @@ class MainActivity : RecognitionActivity() {
                         syncState = syncState,
                         onSearchChange = viewModel::setSearchQuery,
                         onToggleOnlyFavorites = viewModel::toggleOnlyFavorites,
+                        linkInput = viewModel.downloadInput.collectAsState().value,
+                        onInput = { viewModel.downloadInput.value = it },
                         onDownloadUrl = { viewModel.submitQueryOrUrl(it) },
                         onIdentifyFile = ::pickAudioOrVideo,
                         onSelectSearchResult = { item ->
@@ -177,6 +179,21 @@ class MainActivity : RecognitionActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    private fun routeIntent(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEARCH) {
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+                intent.getStringExtra(android.app.SearchManager.QUERY)?.takeIf { it.isNotBlank() }
+                    ?.let(::openSongSearch)
+            }
+        } else handleIncomingIntent(intent)
+    }
+
+    override fun openSongSearch(query: String) {
+        viewModel.dismissRecognition()
+        activeTabFlow.value = PulseTab.DOWNLOADS
+        viewModel.searchMatch(query)
+    }
+
     override fun acceptMusicLink(text: String) {
         activeTabFlow.value = PulseTab.DOWNLOADS
         viewModel.submitQueryOrUrl(text, shared = true)
@@ -185,7 +202,7 @@ class MainActivity : RecognitionActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIncomingIntent(intent)
+        routeIntent(intent)
     }
 
 }

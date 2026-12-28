@@ -37,9 +37,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.draw.clip
+import com.pulse.player.ui.i18n.stringsFor
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,11 +68,11 @@ fun RecognitionDialog(
     language: AppLanguage,
     onIdentify: (String?) -> Unit,
     isTikTok: Boolean,
+    onSearch: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val str = remember(language) { recognitionStrings(language) }
     val capture = captureStrings(language)
-    val clipboard = LocalClipboardManager.current
     val browser = LocalUriHandler.current
     var showKey by remember(state) { mutableStateOf(state is Recognition.ConfirmLink) }
     var token by remember(state) { mutableStateOf("") }
@@ -127,7 +127,7 @@ fun RecognitionDialog(
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (isTikTok) Text("TIKTOK   /   PULSE", color = PulseCyan, fontSize = 11.sp,
                     letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                Box(Modifier.size(if (state is Recognition.Match) 104.dp else 64.dp)
+                Box(Modifier.size(if (state is Recognition.Match) 144.dp else 64.dp)
                     .background(Brush.linearGradient(listOf(Color(0xff6844df), Color(0xffcf398d))),
                         RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
                     Icon(when (state) {
@@ -135,6 +135,13 @@ fun RecognitionDialog(
                         is Recognition.LinkFailure -> Icons.Rounded.ErrorOutline
                         else -> Icons.Rounded.GraphicEq
                     }, null, Modifier.fillMaxSize(0.58f), tint = Color.White)
+                    if (state is Recognition.Match && state.cover != null) {
+                        coil.compose.AsyncImage(
+                            model = state.cover, contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
+                        )
+                    }
                 }
             }
         },
@@ -223,9 +230,8 @@ fun RecognitionDialog(
                     }) { Text(str.retry) }
                 is Recognition.Match -> Button(onClick = {
                     val song = listOf(state.artist, state.title).filter { it.isNotBlank() }.joinToString(" — ")
-                    clipboard.setText(AnnotatedString(song))
-                    onDismiss()
-                }) { Text(str.copy) }
+                    onSearch(song)
+                }) { Text(stringsFor(language).searchBtn) }
                 else -> Unit
             }
         },

@@ -13,6 +13,16 @@ class AudDTest {
         assertEquals(Recognition.Match("Літо", "A & Б"), parseResponse(200, body))
     }
 
+    @Test fun loadsAlbumArtWithoutLosingTheMatch() {
+        fun match(data: String) = parseResponse(200,
+            """{"status":"success","result":{"title":"A","artist":"B",$data}}""") as Recognition.Match
+        assertEquals("https://i.scdn.co/image/a", match(
+            """"spotify":{"album":{"images":[{"url":"https://i.scdn.co/image/a"}]}}""").cover)
+        assertEquals("https://is1.mzstatic.com/512x512.jpg", match(
+            """"apple_music":{"artwork":{"url":"https://is1.mzstatic.com/{w}x{h}.jpg"}}""").cover)
+        assertEquals(null, match(""""spotify":{"album":{"images":[{"url":"file:///private"}]}}""").cover)
+    }
+
     @Test fun handlesMissingArtist() {
         val body = """{"status":"success","result":{"title":"Track","artist":null}}"""
         assertEquals(Recognition.Match("Track", ""), parseResponse(200, body))

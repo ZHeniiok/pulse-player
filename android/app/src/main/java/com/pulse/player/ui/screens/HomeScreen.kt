@@ -124,6 +124,8 @@ fun HomeScreen(
     syncState: SyncUiState,
     onSearchChange: (String) -> Unit,
     onToggleOnlyFavorites: () -> Unit,
+    linkInput: String,
+    onInput: (String) -> Unit,
     onDownloadUrl: (String) -> Unit,
     onIdentifyFile: () -> Unit,
     onSelectSearchResult: (SearchResultItem) -> Unit,
@@ -138,7 +140,6 @@ fun HomeScreen(
     onSyncNow: () -> Unit,
     hasMiniPlayer: Boolean
 ) {
-    var linkInput by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val str = remember(language) { stringsFor(language) }
@@ -418,7 +419,7 @@ fun HomeScreen(
 
                         OutlinedTextField(
                             value = linkInput,
-                            onValueChange = { linkInput = it },
+                            onValueChange = { onInput(it) },
                             placeholder = {
                                 Text(
                                     str.queryOrLinkPlaceholder,
@@ -435,7 +436,7 @@ fun HomeScreen(
                             },
                             trailingIcon = {
                                 if (linkInput.isNotEmpty()) {
-                                    IconButton(onClick = { linkInput = "" }) {
+                                    IconButton(onClick = { onInput("") }) {
                                         Icon(Icons.Rounded.Close, contentDescription = "Очистити", tint = PulseTextSecondary)
                                     }
                                 } else {
@@ -443,7 +444,7 @@ fun HomeScreen(
                                         onClick = {
                                             val clipText = clipboard.getText()?.text
                                             if (!clipText.isNullOrBlank()) {
-                                                linkInput = clipText
+                                                onInput(clipText)
                                             }
                                         }
                                     ) {
@@ -461,7 +462,7 @@ fun HomeScreen(
                                 onDone = {
                                     if (linkInput.isNotBlank()) {
                                         onDownloadUrl(linkInput)
-                                        linkInput = ""
+                                        onInput("")
                                     }
                                 }
                             ),
@@ -484,7 +485,7 @@ fun HomeScreen(
                                 val toDownload = linkInput.ifBlank { clipboard.getText()?.text.orEmpty() }
                                 if (toDownload.isNotBlank()) {
                                     onDownloadUrl(toDownload)
-                                    linkInput = ""
+                                    onInput("")
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),

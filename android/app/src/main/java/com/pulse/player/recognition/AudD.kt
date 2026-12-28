@@ -7,6 +7,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -33,7 +37,7 @@ sealed interface Recognition {
     data object Silent : Recognition
     data object Conflict : Recognition
     data class Match(
-        val title: String, val artist: String, val tentative: Boolean = false
+        val title: String, val artist: String, val tentative: Boolean = false, val cover: String? = null
     ) : Recognition
     data object NoMatch : Recognition
     data object InvalidFile : Recognition
@@ -64,6 +68,7 @@ internal class AudD(http: OkHttpClient = OkHttpClient()) {
 
     private fun request(token: String, fields: MultipartBody.Builder): Request {
         val form = fields.setType(MultipartBody.FORM)
+            .addFormDataPart("return", "apple_music,spotify")
             .addFormDataPart("api_token", token.trim().ifEmpty { "test" })
             .build()
         return Request.Builder().url("https://api.audd.io/").post(form).build()
@@ -129,8 +134,22 @@ internal fun parseResponse(httpCode: Int, body: String): Recognition {
         if (result == JsonNull) return Recognition.NoMatch
         val title = result.jsonObject["title"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
         val artist = result.jsonObject["artist"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-        if (title.isBlank()) Recognition.Unavailable else Recognition.Match(title, artist)
+        if (title.isBlank()) Recognition.Unavailable else Recognition.Match(title, artist, cover = albumCover(result.jsonObject))
     } catch (_: IllegalArgumentException) {
         statusError
     }
+}
+
+private fun albumCover(result: JsonObject): String? {
+    val album = (result["spotify"] as? JsonObject)?.get("album") as? JsonObject
+    val images = album?.get("images") as? JsonArray
+    val artwork = (result["apple_music"] as? JsonObject)?.get("artwork") as? JsonObject
+    val candidates = images.orEmpty().map { it as? JsonObject } + artwork
+    for (image in candidates) {
+        val url = (image?.get("url") as? JsonPrimitive)?.contentOrNull
+            ?.replace("{w}", "512")?.replace("{h}", "512")?.toHttpUrlOrNull() ?: continue
+        if (url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
+            (url.host == "i.scdn.co" || url.host.endsWith(".mzstatic.com"))) return url.toString()
+    }
+    return null
 }
