@@ -30,7 +30,7 @@ class TikTokPageTest {
         assertEquals("https://v16m.tiktokcdn.com/demo", page.video.toString())
         assertNull(parseTikTokPage(link, body.replace("downloadAddr", "playAddr")).video)
         assertEquals(parseTikTokPage(link, html()).video, page.video)
-        assertEquals(Recognition.LinkFailure(true), linkResult(Recognition.NoMatch))
+        assertEquals(Recognition.LinkFailure(LinkProblem.NO_MATCH), linkResult(Recognition.NoMatch))
     }
 
     @Test fun handlesMobilePageWithSeparateSettingsAndVideoData() {
@@ -69,10 +69,13 @@ class TikTokPageTest {
                 .body("0000ftypisom".toResponseBody("video/mp4".toMediaType())).build()
         }.build())
         try {
-            assertEquals("0000ftypisom", downloader.withVideo(url, cache) { it.readText() })
+            assertEquals(Recognition.NoMatch, downloader.withVideo(url, cache) {
+                assertEquals("0000ftypisom", it.readText())
+                Recognition.NoMatch
+            })
             assertTrue(cache.listFiles()!!.isEmpty())
             try {
-                downloader.withVideo<Unit>(url, cache) { throw kotlinx.coroutines.CancellationException() }
+                downloader.withVideo(url, cache) { throw kotlinx.coroutines.CancellationException() }
                 fail()
             } catch (_: kotlinx.coroutines.CancellationException) { }
             assertTrue(cache.listFiles()!!.isEmpty())
@@ -91,7 +94,12 @@ class TikTokPageTest {
                         .header("Location", "https://other.example/clip")
                         .body("<html>error</html>".toResponseBody("text/html".toMediaType())).build()
                 }.build())
-                assertNull(downloader.withVideo<Unit>("https://v16m.tiktokcdn.com/demo".toHttpUrl(), cache) { fail() })
+                val result = downloader.withVideo("https://v16m.tiktokcdn.com/demo".toHttpUrl(), cache) {
+                    error("Invalid response must not reach audio extraction")
+                }
+                val expected = if (status == 403) Recognition.LinkFailure(LinkProblem.HTTP, 403)
+                    else Recognition.LinkFailure(LinkProblem.DOWNLOAD)
+                assertEquals(expected, result)
                 assertEquals(1, calls)
                 assertTrue(cache.listFiles()!!.isEmpty())
             }

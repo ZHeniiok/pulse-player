@@ -21,10 +21,12 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
+enum class LinkProblem { PAGE, HTTP, DOWNLOAD, LARGE, AUDIO, NO_MATCH }
+
 sealed interface Recognition {
     data object Confirm : Recognition
     data class ConfirmLink(val url: String) : Recognition
-    data class LinkFailure(val noMatch: Boolean) : Recognition
+    data class LinkFailure(val problem: LinkProblem, val status: Int? = null) : Recognition
     data object Working : Recognition
     data object Listening : Recognition
     data object CaptureFailed : Recognition
@@ -93,7 +95,8 @@ internal class AudD(http: OkHttpClient = OkHttpClient()) {
 internal fun linkResult(result: Recognition): Recognition = when {
     result is Recognition.Match -> result.copy(tentative = true)
     result.isAccessError() || result == Recognition.Unavailable -> result
-    else -> Recognition.LinkFailure(noMatch = result == Recognition.NoMatch)
+    result == Recognition.NoMatch -> Recognition.LinkFailure(LinkProblem.NO_MATCH)
+    else -> Recognition.LinkFailure(LinkProblem.AUDIO)
 }
 
 internal fun Recognition.isAccessError() = this == Recognition.TokenError || this == Recognition.KeyRequired ||

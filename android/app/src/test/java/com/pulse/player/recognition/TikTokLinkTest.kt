@@ -46,8 +46,8 @@ class TikTokLinkTest {
 
     @Test fun offersFileFallbackForInaccessiblePagesAndUnmatchedSongs() {
         val badUrl = parseResponse(200, """{"status":"error","error":{"error_code":600}}""")
-        assertEquals(Recognition.LinkFailure(false), linkResult(badUrl))
-        assertEquals(Recognition.LinkFailure(true), linkResult(Recognition.NoMatch))
+        assertEquals(Recognition.LinkFailure(LinkProblem.AUDIO), linkResult(badUrl))
+        assertEquals(Recognition.LinkFailure(LinkProblem.NO_MATCH), linkResult(Recognition.NoMatch))
         assertEquals(Recognition.TokenError, linkResult(Recognition.TokenError))
         val song = Recognition.Match("Title", "Artist")
         assertEquals(song.copy(tentative = true), linkResult(song))

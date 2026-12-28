@@ -34,6 +34,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pulse.player.recognition.LinkProblem
 import com.pulse.player.recognition.Recognition
 import com.pulse.player.ui.i18n.AppLanguage
 import com.pulse.player.ui.i18n.recognitionStrings
@@ -140,7 +141,17 @@ fun RecognitionDialog(
                         TextButton(onClick = { onPickFile() }) { Text(str.identify) }
                     }
                     is Recognition.LinkFailure -> {
-                        Text(if (state.noMatch) str.noMatch else str.linkError)
+                        Text(when (state.problem) {
+                            LinkProblem.PAGE -> str.linkError
+                            LinkProblem.HTTP -> "${str.httpError} (HTTP ${state.status})"
+                            LinkProblem.DOWNLOAD -> str.transferError
+                            LinkProblem.LARGE -> str.largeVideo
+                            LinkProblem.AUDIO -> str.audioError
+                            LinkProblem.NO_MATCH -> str.noMatch
+                        })
+                        if (state.problem in listOf(LinkProblem.PAGE, LinkProblem.HTTP, LinkProblem.DOWNLOAD)) {
+                            TextButton(onClick = { onIdentify(null) }) { Text(str.retry) }
+                        }
                         Text(str.fileFallback, color = PulseTextSecondary)
                     }
                     Recognition.Working -> {

@@ -14,24 +14,29 @@ internal class TikTokVideo(client: OkHttpClient = OkHttpClient()) {
     private val http = client.newBuilder().followRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(20, TimeUnit.SECONDS).build()
 
-    suspend fun <T> withVideo(url: HttpUrl, cache: File, process: suspend (File) -> T): T? {
-        if (!isTikTokMedia(url)) return null
-        val video = try { File.createTempFile("post-", ".mp4", cache) } catch (_: IOException) { return null }
+    suspend fun withVideo(
+        url: HttpUrl, cache: File, process: suspend (File) -> Recognition
+    ): Recognition {
+        val failed = Recognition.LinkFailure(LinkProblem.DOWNLOAD)
+        val large = Recognition.LinkFailure(LinkProblem.LARGE)
+        if (!isTikTokMedia(url)) return failed
+        val video = try { File.createTempFile("post-", ".mp4", cache) } catch (_: IOException) { return failed }
         try {
             var next = url
             repeat(3) {
                 currentCoroutineContext().ensureActive()
-                if (!isTikTokMedia(next)) return null
+                if (!isTikTokMedia(next)) return failed
                 val req = Request.Builder().url(next).header("Referer", "https://www.tiktok.com/").build()
                 val redirect = http.newCall(req).execute().use { response ->
                     if (response.isRedirect) {
-                        return@use next.resolve(response.header("Location") ?: return null) ?: return null
+                        return@use next.resolve(response.header("Location") ?: return failed) ?: return failed
                     }
-                    val body = response.body ?: return null
-                    if (response.code != 200 || body.contentLength() > MAX_BYTES) return null
+                    val body = response.body ?: return failed
+                    if (response.code != 200) return Recognition.LinkFailure(LinkProblem.HTTP, response.code)
+                    if (body.contentLength() > MAX_BYTES) return large
                     val source = body.source()
                     if (!source.request(12) ||
-                        source.peek().apply { skip(4) }.readUtf8(4) != "ftyp") return null
+                        source.peek().apply { skip(4) }.readUtf8(4) != "ftyp") return failed
                     video.outputStream().buffered().use { output ->
                         val block = ByteArray(32 * 1024)
                         var written = 0L
@@ -40,7 +45,7 @@ internal class TikTokVideo(client: OkHttpClient = OkHttpClient()) {
                             val n = source.read(block)
                             if (n < 0) break
                             written += n
-                            if (written > MAX_BYTES) return null
+                            if (written > MAX_BYTES) return large
                             output.write(block, 0, n)
                         }
                     }
@@ -52,9 +57,9 @@ internal class TikTokVideo(client: OkHttpClient = OkHttpClient()) {
                 }
                 next = redirect
             }
-            return null
+            return failed
         } catch (_: IOException) {
-            return null
+            return failed
         } finally {
             video.delete()
         }

@@ -21,15 +21,16 @@ import kotlin.coroutines.resumeWithException
 
 class SongRecognizer(private val context: Context) {
     private val api = AudD()
-    private val tikTok = TikTokResolver()
-    private val videos = TikTokVideo()
+    private val web = okhttp3.OkHttpClient()
 
     internal suspend fun identify(link: TikTokLink, token: String): Recognition =
         withContext(Dispatchers.IO) {
-            val video = tikTok.resolve(link).video ?: return@withContext Recognition.LinkFailure(false)
-            videos.withVideo(video, context.cacheDir) { file ->
+            val session = newTikTokSession(web)
+            val page = TikTokResolver(session).resolve(link)
+            val video = page.video ?: return@withContext Recognition.LinkFailure(LinkProblem.PAGE)
+            TikTokVideo(session).withVideo(video, context.cacheDir) { file ->
                 linkResult(extractAndIdentify(Uri.fromFile(file), token))
-            } ?: Recognition.LinkFailure(false)
+            }
         }
 
     suspend fun identify(uri: Uri, token: String): Recognition {

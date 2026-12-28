@@ -58,7 +58,6 @@ internal class TikTokResolver(client: OkHttpClient = OkHttpClient()) {
     private suspend fun readPage(url: HttpUrl): Page? = suspendCancellableCoroutine { cont ->
         val request = Request.Builder().url(url)
             .header("Accept", "text/html")
-            .header("User-Agent", "PulseClip/1.2.5 (Android; +https://github.com/ZHeniiok/pulse-player)")
             .build()
         val call = http.newCall(request)
         cont.invokeOnCancellation { call.cancel() }
