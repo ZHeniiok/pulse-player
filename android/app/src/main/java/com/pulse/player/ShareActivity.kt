@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import com.pulse.player.recognition.PlaybackSession
 import com.pulse.player.ui.i18n.AppLanguage
 import com.pulse.player.ui.theme.PulsePlayerTheme
 
@@ -15,7 +14,7 @@ class ShareActivity : RecognitionActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIncomingIntent(intent)
         if (isFinishing) return
-        if (viewModel.recognition.value == null && PlaybackSession.state.value == null && savedInstanceState == null) {
+        if (viewModel.recognition.value == null && savedInstanceState == null) {
             closePrompt()
             return
         }
@@ -32,7 +31,7 @@ class ShareActivity : RecognitionActivity() {
     }
 
     override fun acceptMusicLink(text: String) {
-        // Strip chooser flags and forward only ordinary music links to the player.
+        // Strip chooser flags and forward links to the player.
         startActivity(Intent(this, MainActivity::class.java).apply {
             action = Intent.ACTION_SEND
             type = "text/plain"
@@ -46,5 +45,5 @@ class ShareActivity : RecognitionActivity() {
         if (isTaskRoot) finishAndRemoveTask() else finish()
     }
 
-    override fun returnToVideo() = closePrompt()
+
 }

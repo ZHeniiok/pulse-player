@@ -9,15 +9,6 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-
-    <queries>
-        <package android:name="com.zhiliaoapp.musically" />
-        <package android:name="com.ss.android.ugc.trill" />
-        <package android:name="com.zhiliaoapp.musically.go" />
-    </queries>
-
     <application
         android:name=".PulseApplication"
         android:allowBackup="true"
@@ -65,11 +56,6 @@
                 <data android:mimeType="application/ogg" />
             </intent-filter>
         </activity>
-
-        <service
-            android:name=".recognition.PlaybackRecognitionService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
 
         <!-- Media3 MediaSessionService: powers lockscreen & Dynamic Island across Android OEMs -->
         <service

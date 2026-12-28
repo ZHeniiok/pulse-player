@@ -27,24 +27,8 @@ open class RecognitionViewModel(application: Application) : AndroidViewModel(app
     internal fun selectLink(link: TikTokLink, shared: Boolean) {
         dismissRecognition()
         pending = Source.TikTok(link, shared)
-        _recognition.value = Recognition.ConfirmLink(link.url.toString())
-    }
-
-    internal fun retryAudio(token: String, clips: List<ByteArray>) {
-        val current = PlaybackSession.id
-        PlaybackSession.state.value = Recognition.Working
-        recognitionJob?.cancel()
-        recognitionJob = viewModelScope.launch {
-            val api = AudD()
-            val result = recognizePlayback(clips) {
-                if (current != PlaybackSession.id) throw kotlinx.coroutines.CancellationException()
-                api.recognize(it, token)
-            }
-            if (current == PlaybackSession.id) {
-                if (result.isAccessError()) PlaybackSession.retainForRetry(clips)
-                PlaybackSession.state.value = result
-            }
-        }
+        if (keys.read().isNotBlank()) identifyClip()
+        else _recognition.value = Recognition.ConfirmLink(link.url.toString())
     }
 
     fun selectClip(uri: Uri?, shared: Boolean) {

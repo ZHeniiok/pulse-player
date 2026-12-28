@@ -1,5 +1,14 @@
 package com.pulse.player.ui.components
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,25 +67,20 @@ fun RecognitionDialog(
     state: Recognition,
     language: AppLanguage,
     onIdentify: (String?) -> Unit,
-    onListen: ((String?, Boolean) -> Unit)?,
-    liveResult: Boolean,
-    onPickFile: () -> Unit,
+    isTikTok: Boolean,
     onDismiss: () -> Unit
 ) {
     val str = remember(language) { recognitionStrings(language) }
     val capture = captureStrings(language)
     val clipboard = LocalClipboardManager.current
     val browser = LocalUriHandler.current
-    var showKey by remember(state) { mutableStateOf(false) }
+    var showKey by remember(state) { mutableStateOf(state is Recognition.ConfirmLink) }
     var token by remember(state) { mutableStateOf("") }
     val context = LocalContext.current
     val keys = remember(context) { AudDKeyStore(context) }
     var saved by remember(state) { mutableStateOf(keys.hasToken()) }
     var rememberKey by remember(state) { mutableStateOf(false) }
     var saveFailed by remember(state) { mutableStateOf(false) }
-    var doubleCheck by remember(state) { mutableStateOf(false) }
-    var showListening by remember(state) { mutableStateOf(state !is Recognition.ConfirmLink) }
-
     fun submit(action: (String?) -> Unit) {
         val input = token.trim().takeIf { it.isNotEmpty() }
         if (rememberKey && input != null && !keys.save(input)) {
@@ -111,21 +115,37 @@ fun RecognitionDialog(
         is Recognition.ConfirmLink, is Recognition.LinkFailure -> str.linkTitle
         Recognition.Working -> "Pulse"
         Recognition.Listening, Recognition.CaptureFailed, Recognition.Silent,
-        Recognition.NoMatch, Recognition.Conflict -> if (onListen != null) str.linkTitle else str.identify
+        Recognition.NoMatch, Recognition.Conflict -> if (isTikTok) str.linkTitle else str.identify
         Recognition.TokenError, Recognition.Quota, Recognition.AccessDenied, Recognition.KeyRequired -> "AudD"
         else -> str.identify
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = PulseCyan) },
-        title = { Text(heading) },
+        containerColor = Color(0xff161522),
+        shape = RoundedCornerShape(30.dp),
+        icon = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (isTikTok) Text("TIKTOK   /   PULSE", color = PulseCyan, fontSize = 11.sp,
+                    letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.size(if (state is Recognition.Match) 104.dp else 64.dp)
+                    .background(Brush.linearGradient(listOf(Color(0xff6844df), Color(0xffcf398d))),
+                        RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+                    Icon(when (state) {
+                        is Recognition.Match -> Icons.Rounded.MusicNote
+                        is Recognition.LinkFailure -> Icons.Rounded.ErrorOutline
+                        else -> Icons.Rounded.GraphicEq
+                    }, null, Modifier.fillMaxSize(0.58f), tint = Color.White)
+                }
+            }
+        },
+        title = { Text(if (state == Recognition.Working) str.working else heading, fontSize = 19.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (state) {
                     Recognition.Confirm -> Text(str.privacy)
                     is Recognition.ConfirmLink -> {
                         Text(str.linkPrivacy)
-                        Text(state.url, color = PulseCyan, fontSize = 13.sp, maxLines = 2)
+
                         TextButton(onClick = { showKey = !showKey }) {
                             Text("AudD API token" + if (saved) " ✓" else "")
                         }
@@ -138,7 +158,7 @@ fun RecognitionDialog(
                     Recognition.CaptureFailed, Recognition.Silent -> {
                         Text(if (state == Recognition.Silent) capture.silent else capture.failed)
                         Text(str.privacy, color = PulseTextSecondary)
-                        TextButton(onClick = { onPickFile() }) { Text(str.identify) }
+
                     }
                     is Recognition.LinkFailure -> {
                         Text(when (state.problem) {
@@ -152,15 +172,16 @@ fun RecognitionDialog(
                         if (state.problem in listOf(LinkProblem.PAGE, LinkProblem.HTTP, LinkProblem.DOWNLOAD)) {
                             TextButton(onClick = { onIdentify(null) }) { Text(str.retry) }
                         }
-                        Text(str.fileFallback, color = PulseTextSecondary)
+
                     }
                     Recognition.Working -> {
-                        Text(str.working)
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = PulseCyan)
                     }
                     is Recognition.Match -> {
-                        Text(state.title, fontSize = 21.sp, lineHeight = 26.sp)
-                        if (state.artist.isNotBlank()) Text(state.artist, color = PulseCyan)
+                        Text(state.title, Modifier.fillMaxWidth(), fontSize = 25.sp, lineHeight = 30.sp,
+                            textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = Color.White)
+                        if (state.artist.isNotBlank()) Text(state.artist, Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center, color = PulseCyan, fontSize = 17.sp)
                     }
                     Recognition.Conflict -> Text(capture.conflict)
                     Recognition.NoMatch -> Text(str.noMatch)
@@ -176,20 +197,16 @@ fun RecognitionDialog(
                         KeyOptions()
                         if (state == Recognition.KeyRequired) {
                             Text(str.privacy, color = PulseTextSecondary)
-                            TextButton(onClick = { onPickFile() }) { Text(str.identify) }
+
                         }
                     }
                 }
-                if (onListen != null && (state is Recognition.LinkFailure || state is Recognition.Match ||
-                    state is Recognition.ConfirmLink || state == Recognition.NoMatch || state == Recognition.Conflict ||
-                    state == Recognition.CaptureFailed || state == Recognition.Silent)) {
-                    if (showListening) {
-                        Text(capture.privacy, color = PulseTextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
-                        Choice(capture.doubleCheck, doubleCheck) { doubleCheck = it }
+                if (isTikTok && (state is Recognition.Match || state is Recognition.LinkFailure)) {
+                    TextButton(onClick = { showKey = !showKey }) { Text("AudD API token") }
+                    if (showKey) {
+                        KeyOptions()
+                        Button(enabled = token.isNotBlank(), onClick = { submit(onIdentify) }) { Text(str.retry) }
                     }
-                    OutlinedButton(onClick = {
-                        if (showListening) submit { onListen(it, doubleCheck) } else showListening = true
-                    }) { Text(capture.listen) }
                 }
             }
         },
@@ -197,17 +214,14 @@ fun RecognitionDialog(
             when (state) {
                 is Recognition.ConfirmLink -> Button(onClick = { submit(onIdentify) }) { Text(capture.fromVideo) }
                 Recognition.Confirm -> TextButton(onClick = { onIdentify(null) }) { Text(str.recognize) }
-                is Recognition.LinkFailure -> TextButton(onClick = {
-                    onPickFile()
-                }) { Text(str.identify) }
-                Recognition.Unavailable -> TextButton(onClick = { if (liveResult && onListen != null) onListen(null, false) else onIdentify(null) }) { Text(str.retry) }
+                Recognition.Unavailable -> TextButton(onClick = { onIdentify(null) }) { Text(str.retry) }
                 Recognition.TokenError, Recognition.Quota, Recognition.AccessDenied, Recognition.KeyRequired ->
                     TextButton(enabled = token.isNotBlank(), onClick = {
                         submit { key ->
-                            if (liveResult && onListen != null) onListen(key, false) else onIdentify(key)
+                            onIdentify(key)
                         }
                     }) { Text(str.retry) }
-                is Recognition.Match -> TextButton(onClick = {
+                is Recognition.Match -> Button(onClick = {
                     val song = listOf(state.artist, state.title).filter { it.isNotBlank() }.joinToString(" — ")
                     clipboard.setText(AnnotatedString(song))
                     onDismiss()

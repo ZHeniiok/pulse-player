@@ -58,6 +58,7 @@ internal class TikTokResolver(client: OkHttpClient = OkHttpClient()) {
     private suspend fun readPage(url: HttpUrl): Page? = suspendCancellableCoroutine { cont ->
         val request = Request.Builder().url(url)
             .header("Accept", "text/html")
+            .header("Cache-Control", "no-cache")
             .build()
         val call = http.newCall(request)
         cont.invokeOnCancellation { call.cancel() }
