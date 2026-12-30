@@ -1,5 +1,7 @@
 package com.pulse.player
 
+import com.pulse.player.ui.i18n.*
+
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.viewModelScope
@@ -133,7 +135,7 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
     fun submitQueryOrUrl(rawInput: String, shared: Boolean = false) {
         val cleaned = rawInput.trim()
         if (cleaned.isBlank()) {
-            _toastMessage.value = "Введи назву треку або посилання"
+            _toastMessage.value = CopyText.Input.text(language.value)
             return
         }
         // Both Android shares and pasted links must bypass yt-dlp for TikTok.
@@ -164,7 +166,7 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
                 pulseApp.initDownloadEngine()
                 if (withTimeoutOrNull(15000) { pulseApp.engineReady.first { it } } == null) {
                     _isSearching.value = false
-                    _toastMessage.value = "Рушій ще запускається, повтори пошук"
+                    _toastMessage.value = CopyText.Starting.text(language.value)
                     return@launch
                 }
             }
@@ -172,8 +174,8 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
             if (!isActive) return@launch
             response.onSuccess { results ->
                 _searchResults.value = results
-                if (results.isEmpty()) _toastMessage.value = "Нічого не знайдено за запитом «$query»"
-            }.onFailure { _toastMessage.value = "Помилка пошуку: ${it.localizedMessage}" }
+                if (results.isEmpty()) _toastMessage.value = CopyText.Empty.text(language.value) + " «$query»"
+            }.onFailure { _toastMessage.value = CopyText.SearchError.text(language.value) + ": ${it.localizedMessage}" }
             _isSearching.value = false
         }
     }
@@ -181,12 +183,12 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
     fun enqueueDownload(rawInput: String) {
         val cleaned = rawInput.trim()
         if (cleaned.isBlank()) {
-            _toastMessage.value = "Введи назву треку або посилання"
+            _toastMessage.value = CopyText.Input.text(language.value)
             return
         }
 
         if (!pulseApp.engineReady.value) {
-            _toastMessage.value = "Рушій завантаження ще запускається, спробуй за 2 секунди..."
+            _toastMessage.value = CopyText.Starting.text(language.value)
             pulseApp.initDownloadEngine()
             return
         }
@@ -196,7 +198,8 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
         val initialTask = DownloadTask(
             id = taskId,
             url = extracted ?: cleaned,
-            title = if (extracted == null) "Пошук: $cleaned" else "Отримання інформації...",
+            title = if (extracted == null) CopyText.Search.text(language.value) + ": $cleaned" else CopyText.Info.text(language.value),
+            statusText = CopyText.Queue.text(language.value),
             source = if (extracted != null) TrackDownloader.detectSource(extracted) else com.pulse.player.data.TrackSource.YOUTUBE_MUSIC
         )
         _downloads.update { listOf(initialTask) + it }
@@ -209,7 +212,7 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
                     }
                 }
             }.onSuccess { track ->
-                _toastMessage.value = "Завантажено: ${track.title}"
+                _toastMessage.value = CopyText.Saved.text(language.value) + ": ${track.title}"
                 delay(2200L)
                 dismissDownloadTask(taskId)
             }.onFailure { err ->
@@ -218,8 +221,8 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
                         if (it.id == taskId) {
                             it.copy(
                                 state = DownloadState.FAILED,
-                                statusText = "Помилка завантаження",
-                                errorMessage = err.localizedMessage ?: "Невідома помилка"
+                                statusText = CopyText.Failed.text(language.value),
+                                errorMessage = err.localizedMessage ?: CopyText.Unknown.text(language.value)
                             )
                         } else it
                     }
@@ -237,7 +240,7 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
         viewModelScope.launch {
             _isUpdatingEngine.value = true
             val result = runCatching { downloader.updateYtDlp() }
-                .getOrElse { "Помилка оновлення: ${it.localizedMessage}" }
+                .getOrElse { CopyText.UpdateError.text(language.value) + ": ${it.localizedMessage}" }
             _toastMessage.value = result
             _isUpdatingEngine.value = false
         }
@@ -246,14 +249,14 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
     fun getStorageFormatted(): String {
         val bytes = repository.getTotalStorageBytes()
         val mb = bytes / (1024.0 * 1024.0)
-        return String.format("%.1f МБ", mb)
+        return String.format(if (language.value == AppLanguage.RU) "%.1f МБ" else if (language.value == AppLanguage.FR) "%.1f Mo" else "%.1f MB", mb)
     }
 
     fun syncAuth(serverUrl: String, username: String, password: String, isRegister: Boolean) {
         viewModelScope.launch {
             val res = syncManager.authenticate(serverUrl, username, password, isRegister)
             res.onSuccess { user ->
-                _toastMessage.value = "Підключено акаунт: $user"
+                _toastMessage.value = CopyText.Signed.text(language.value) + " $user"
                 syncNow()
             }
         }
@@ -261,7 +264,7 @@ class PulseViewModel(application: Application) : RecognitionViewModel(applicatio
 
     fun syncLogout() {
         syncManager.logout()
-        _toastMessage.value = "Ви вийшли з акаунта синхронізації"
+        _toastMessage.value = CopyText.Logout.text(language.value)
     }
 
     fun syncNow() {

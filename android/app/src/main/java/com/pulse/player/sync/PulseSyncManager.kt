@@ -1,5 +1,7 @@
 ﻿package com.pulse.player.sync
 
+import com.pulse.player.ui.i18n.*
+
 import android.content.Context
 import com.pulse.player.data.Track
 import com.pulse.player.data.TrackRepository
@@ -64,7 +66,7 @@ private data class UploadMetaDto(
 )
 
 class PulseSyncManager(
-    context: Context,
+    private val context: Context,
     private val repository: TrackRepository
 ) {
     private val prefs = context.getSharedPreferences("pulse_sync_prefs", Context.MODE_PRIVATE)
@@ -104,9 +106,9 @@ class PulseSyncManager(
     ): Result<String> = withContext(Dispatchers.IO) {
         val baseUrl = normalizeUrl(rawServerUrl)
         if (baseUrl.isBlank()) {
-            return@withContext Result.failure(IllegalArgumentException("Ð’Ð²ÐµÐ´Ð¸ Ð°Ð´Ñ€ÐµÑÑƒ ÑÐµÑ€Ð²ÐµÑ€Ð° ÐŸÐš"))
+            return@withContext Result.failure(IllegalArgumentException(CopyText.Server.text(context.playerLanguage)))
         }
-        _state.update { it.copy(isSyncing = true, errorText = null, statusText = "ÐŸÑ–Ð´ÐºÐ»ÑŽÑ‡ÐµÐ½Ð½Ñ Ð´Ð¾ ÐŸÐš...") }
+        _state.update { it.copy(isSyncing = true, errorText = null, statusText = CopyText.Connecting.text(context.playerLanguage)) }
 
         runCatching {
             val endpoint = if (isRegister) "$baseUrl/api/auth/register" else "$baseUrl/api/auth/login"
@@ -120,11 +122,11 @@ class PulseSyncManager(
                 val body = resp.body?.string().orEmpty()
                 val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
                 if (!resp.isSuccessful) {
-                    val err = obj?.get("error")?.jsonPrimitive?.content ?: "ÐŸÐ¾Ð¼Ð¸Ð»ÐºÐ° Ð¿Ñ–Ð´ÐºÐ»ÑŽÑ‡ÐµÐ½Ð½Ñ (${resp.code})"
+                    val err = obj?.get("error")?.jsonPrimitive?.content ?: CopyText.Connection.text(context.playerLanguage) + " (${resp.code})"
                     throw IllegalStateException(err)
                 }
                 val token = obj?.get("token")?.jsonPrimitive?.content
-                    ?: throw IllegalStateException("Ð¡ÐµÑ€Ð²ÐµÑ€ Ð½Ðµ Ð¿Ð¾Ð²ÐµÑ€Ð½ÑƒÐ² Ñ‚Ð¾ÐºÐµÐ½")
+                    ?: throw IllegalStateException(CopyText.NoToken.text(context.playerLanguage))
                 val cleanUser = obj["username"]?.jsonPrimitive?.content ?: username.trim()
 
                 prefs.edit()
@@ -139,7 +141,7 @@ class PulseSyncManager(
                         username = cleanUser,
                         isLoggedIn = true,
                         isSyncing = false,
-                        statusText = "Ð£Ð²Ñ–Ð¹ÑˆÐ»Ð¸ ÑÐº $cleanUser",
+                        statusText = CopyText.Signed.text(context.playerLanguage) + " $cleanUser",
                         errorText = null
                     )
                 }
@@ -150,7 +152,7 @@ class PulseSyncManager(
                 it.copy(
                     isSyncing = false,
                     statusText = "",
-                    errorText = err.localizedMessage ?: "ÐÐµ Ð²Ð´Ð°Ð»Ð¾ÑÑ Ð¿Ñ–Ð´ÐºÐ»ÑŽÑ‡Ð¸Ñ‚Ð¸ÑÑŒ Ð´Ð¾ ÐŸÐš"
+                    errorText = err.localizedMessage ?: CopyText.Connection.text(context.playerLanguage)
                 )
             }
         }
@@ -172,10 +174,10 @@ class PulseSyncManager(
         val baseUrl = normalizeUrl(_state.value.serverUrl)
         val token = getToken()
         if (baseUrl.isBlank() || token.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("Ð¡Ð¿Ð¾Ñ‡Ð°Ñ‚ÐºÑƒ ÑƒÐ²Ñ–Ð¹Ð´Ð¸ Ð² Ð°ÐºÐ°ÑƒÐ½Ñ‚"))
+            return@withContext Result.failure(IllegalStateException(CopyText.Login.text(context.playerLanguage)))
         }
 
-        _state.update { it.copy(isSyncing = true, errorText = null, statusText = "ÐžÑ‚Ñ€Ð¸Ð¼Ð°Ð½Ð½Ñ ÑÐ¿Ð¸ÑÐºÑƒ Ñ‚Ñ€ÐµÐºÑ–Ð² Ð· ÐŸÐš...") }
+        _state.update { it.copy(isSyncing = true, errorText = null, statusText = CopyText.ListPC.text(context.playerLanguage)) }
 
         runCatching {
             val remoteTracks = fetchRemoteTracks(baseUrl, token)
@@ -190,7 +192,7 @@ class PulseSyncManager(
             val toUpload = localTracks.filter { it.id !in remoteIds }
             toUpload.forEachIndexed { idx, track ->
                 _state.update {
-                    it.copy(statusText = "Ð’Ñ–Ð´Ð¿Ñ€Ð°Ð²ÐºÐ° Ð½Ð° ÐŸÐš (${idx + 1}/${toUpload.size}): ${track.title}")
+                    it.copy(statusText = CopyText.ToPC.text(context.playerLanguage) + " (${idx + 1}/${toUpload.size}) · ${track.title}")
                 }
                 if (uploadTrack(baseUrl, token, track)) {
                     uploadedCount++
@@ -201,7 +203,7 @@ class PulseSyncManager(
             val toDownload = remoteTracks.filter { it.id !in localIds }
             toDownload.forEachIndexed { idx, dto ->
                 _state.update {
-                    it.copy(statusText = "Ð—Ð°Ð²Ð°Ð½Ñ‚Ð°Ð¶ÐµÐ½Ð½Ñ Ð· ÐŸÐš (${idx + 1}/${toDownload.size}): ${dto.title}")
+                    it.copy(statusText = CopyText.FromPC.text(context.playerLanguage) + " (${idx + 1}/${toDownload.size}) · ${dto.title}")
                 }
                 if (downloadTrack(baseUrl, token, dto)) {
                     downloadedCount++
@@ -209,8 +211,8 @@ class PulseSyncManager(
             }
 
             val summary = when {
-                uploadedCount == 0 && downloadedCount == 0 -> "Ð£ÑÐµ Ð²Ð¶Ðµ ÑÐ¸Ð½Ñ…Ñ€Ð¾Ð½Ñ–Ð·Ð¾Ð²Ð°Ð½Ð¾!"
-                else -> "Ð“Ð¾Ñ‚Ð¾Ð²Ð¾! â†‘ $uploadedCount Ð½Ð° ÐŸÐš, â†“ $downloadedCount Ð½Ð° Ñ‚ÐµÐ»ÐµÑ„Ð¾Ð½"
+                uploadedCount == 0 && downloadedCount == 0 -> CopyText.Current.text(context.playerLanguage)
+                else -> CopyText.Done.text(context.playerLanguage) + "  ↑ $uploadedCount  ↓ $downloadedCount"
             }
 
             _state.update {
@@ -226,7 +228,7 @@ class PulseSyncManager(
                 it.copy(
                     isSyncing = false,
                     statusText = "",
-                    errorText = err.localizedMessage ?: "ÐŸÐ¾Ð¼Ð¸Ð»ÐºÐ° ÑÐ¸Ð½Ñ…Ñ€Ð¾Ð½Ñ–Ð·Ð°Ñ†Ñ–Ñ—"
+                    errorText = err.localizedMessage ?: CopyText.SyncError.text(context.playerLanguage)
                 )
             }
         }
@@ -238,7 +240,7 @@ class PulseSyncManager(
             .header("Authorization", "Bearer $token")
             .build()
         client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw IllegalStateException("ÐŸÐ¾Ð¼Ð¸Ð»ÐºÐ° ÑÐµÑ€Ð²ÐµÑ€Ð°: ${resp.code}")
+            if (!resp.isSuccessful) throw IllegalStateException(CopyText.ServerError.text(context.playerLanguage) + " (${resp.code})")
             val body = resp.body?.string().orEmpty()
             return json.decodeFromString<RemoteTracksResponse>(body).tracks
         }

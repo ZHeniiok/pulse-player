@@ -33,6 +33,7 @@ abstract class RecognitionActivity : ComponentActivity() {
     protected fun RecognitionPrompt(language: AppLanguage) {
         val recognition by viewModel.recognition.collectAsState()
 
+        androidx.compose.runtime.CompositionLocalProvider(com.pulse.player.ui.i18n.LocalLanguage provides language) {
         recognition?.let { state ->
             RecognitionDialog(
                 state, language,
@@ -47,6 +48,7 @@ abstract class RecognitionActivity : ComponentActivity() {
                     closePrompt()
                 }
             )
+        }
         }
     }
 
@@ -65,14 +67,14 @@ abstract class RecognitionActivity : ComponentActivity() {
         val media = type.startsWith("audio/") || type.startsWith("video/") || type == "application/ogg"
         val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: item?.uri
         val link = sharedText?.let(TikTokLink::fromText)
-        val streamType = if (!media && uri?.scheme == "content" && intent.hasExtra(Intent.EXTRA_STREAM)) {
+        val streamType = if (!media && uri?.scheme == "content") {
             runCatching { contentResolver.getType(uri) }.getOrNull().orEmpty()
         } else ""
         val attached = media || streamType.startsWith("audio/") || streamType.startsWith("video/")
         when {
+            attached && uri?.scheme == "content" -> viewModel.selectClip(uri, shared = true)
             link != null && this is ShareActivity -> acceptMusicLink(link.url.toString())
             link != null -> viewModel.selectLink(link, shared = true)
-            attached && uri?.scheme == "content" -> viewModel.selectClip(uri, shared = true)
             media -> viewModel.selectClip(null, shared = true)
             !sharedText.isNullOrBlank() -> acceptMusicLink(sharedText)
             else -> closePrompt()

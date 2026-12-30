@@ -1,5 +1,7 @@
 package com.pulse.player.download
 
+import com.pulse.player.ui.i18n.*
+
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import com.pulse.player.data.DownloadState
@@ -34,7 +36,7 @@ class TrackDownloader(
     private val context: Context,
     private val repository: TrackRepository
 ) {
-    private val spotifyResolver = SpotifyMetadataResolver()
+    private val spotifyResolver = SpotifyMetadataResolver(context)
     private val json = Json { ignoreUnknownKeys = true }
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -108,7 +110,7 @@ class TrackDownloader(
     ): Track = withContext(Dispatchers.IO) {
         val cleaned = rawInput.trim()
         if (cleaned.isBlank()) {
-            throw IllegalArgumentException("Введи назву треку або посилання")
+            throw IllegalArgumentException(CopyText.Input.text(context.playerLanguage))
         }
 
         val extractedUrl = extractUrl(cleaned)
@@ -120,9 +122,9 @@ class TrackDownloader(
             copy(
                 url = url,
                 source = source,
-                title = if (isSearchQuery) "Пошук: $cleaned" else "Отримання інформації...",
+                title = if (isSearchQuery) CopyText.Search.text(context.playerLanguage) + ": $cleaned" else CopyText.Info.text(context.playerLanguage),
                 state = DownloadState.RESOLVING,
-                statusText = if (isSearchQuery) "Пошук треку..." else "Отримання метаданих..."
+                statusText = if (isSearchQuery) CopyText.Searching.text(context.playerLanguage) else CopyText.Info.text(context.playerLanguage)
             )
         }
 
@@ -148,7 +150,7 @@ class TrackDownloader(
             }.getOrNull()
 
             title = info?.title?.takeIf { it.isNotBlank() }
-                ?: if (isSearchQuery) cleaned else "Трек ${trackId.take(6)}"
+                ?: if (isSearchQuery) cleaned else CopyText.Track.text(context.playerLanguage) + " ${trackId.take(6)}"
             artist = info?.uploader?.takeIf { it.isNotBlank() }
                 ?: source.label
             artworkUrl = info?.thumbnail
@@ -163,7 +165,7 @@ class TrackDownloader(
                 artworkUrl = artworkUrl,
                 state = DownloadState.DOWNLOADING,
                 progress = 0.05f,
-                statusText = "Завантаження аудіо..."
+                statusText = CopyText.Audio.text(context.playerLanguage)
             )
         }
 
@@ -186,9 +188,9 @@ class TrackDownloader(
             val fraction = if (progress >= 0f) (progress / 100f).coerceIn(0f, 1f) else 0.5f
             val status = when {
                 line.contains("[ExtractAudio]", ignoreCase = true) ||
-                    line.contains("ffmpeg", ignoreCase = true) -> "Конвертація в M4A..."
-                progress >= 0f -> "Завантаження ${progress.toInt()}%"
-                else -> "Завантаження аудіо..."
+                    line.contains("ffmpeg", ignoreCase = true) -> CopyText.Convert.text(context.playerLanguage)
+                progress >= 0f -> CopyText.Progress.text(context.playerLanguage) + " ${progress.toInt()}%"
+                else -> CopyText.Audio.text(context.playerLanguage)
             }
             onUpdate {
                 copy(
@@ -200,7 +202,7 @@ class TrackDownloader(
 
         val audioFile = repository.audioDir.listFiles()
             ?.firstOrNull { it.name.startsWith(trackId) && it.isFile && it.length() > 0 }
-            ?: throw IllegalStateException("Аудіофайл не збережено після завантаження")
+            ?: throw IllegalStateException(CopyText.Missing.text(context.playerLanguage))
 
         if (durationMs <= 0L) {
             durationMs = extractDurationMs(audioFile)
@@ -223,7 +225,7 @@ class TrackDownloader(
             copy(
                 progress = 1f,
                 state = DownloadState.COMPLETED,
-                statusText = "Готово"
+                statusText = CopyText.Done.text(context.playerLanguage)
             )
         }
 
@@ -262,9 +264,9 @@ class TrackDownloader(
             YoutubeDL.UpdateChannel.STABLE
         )
         when (status) {
-            YoutubeDL.UpdateStatus.DONE -> "yt-dlp успішно оновлено!"
-            YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Встановлена найсвіжіша версія yt-dlp"
-            else -> "Не вдалося оновити yt-dlp"
+            YoutubeDL.UpdateStatus.DONE -> CopyText.Updated.text(context.playerLanguage)
+            YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> CopyText.Latest.text(context.playerLanguage)
+            else -> CopyText.UpdateError.text(context.playerLanguage)
         }
     }
 }

@@ -1,4 +1,5 @@
 package com.pulse.player.player
+import com.pulse.player.ui.i18n.playerLanguage
 
 import android.content.ComponentName
 import android.content.Context
@@ -118,7 +119,7 @@ class PlayerController(private val context: Context) {
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artist)
-            .setAlbumTitle(track.source.label)
+            .setAlbumTitle(if (track.source == com.pulse.player.data.TrackSource.LOCAL) com.pulse.player.ui.i18n.CopyText.Local.text(context.playerLanguage) else track.source.label)
 
         // Embedding artwork bytes ensures ColorOS 16 Dynamic Island / Live Alerts
         // always displays the album art without URI permission issues.

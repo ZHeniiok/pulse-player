@@ -60,7 +60,7 @@ fun TrackArtwork(
             val model: Any = if (artworkPath.startsWith("http")) artworkPath else File(artworkPath)
             AsyncImage(
                 model = model,
-                contentDescription = "Обкладинка",
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )

@@ -1,5 +1,7 @@
 package com.pulse.player.ui.screens
 
+import com.pulse.player.ui.i18n.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -166,7 +168,7 @@ fun NowPlayingScreen(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Згорнути",
+                        contentDescription = CopyText.Collapse.text(LocalLanguage.current),
                         tint = Color.White,
                         modifier = Modifier.size(30.dp)
                     )
@@ -174,7 +176,7 @@ fun NowPlayingScreen(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "ЗАРАЗ ГРАЄ",
+                        text = CopyText.Playing.text(LocalLanguage.current),
                         color = Color.White.copy(alpha = 0.65f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -193,7 +195,7 @@ fun NowPlayingScreen(
                             .padding(horizontal = 10.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = track.source.label,
+                            text = if (track.source == com.pulse.player.data.TrackSource.LOCAL) CopyText.Local.text(LocalLanguage.current) else track.source.label,
                             color = track.source.badgeColor(),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -257,7 +259,7 @@ fun NowPlayingScreen(
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Улюблене",
+                        contentDescription = CopyText.Fav.text(LocalLanguage.current),
                         tint = if (track.isFavorite) PulsePink else Color.White.copy(alpha = 0.7f),
                         modifier = Modifier.size(28.dp)
                     )
@@ -313,7 +315,7 @@ fun NowPlayingScreen(
                 IconButton(onClick = onToggleShuffle) {
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = "Перемішати",
+                        contentDescription = CopyText.Shuffle.text(LocalLanguage.current),
                         tint = if (playbackState.shuffleEnabled) palette.accent else Color.White.copy(alpha = 0.55f),
                         modifier = Modifier.size(24.dp)
                     )
@@ -325,7 +327,7 @@ fun NowPlayingScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Попередній",
+                        contentDescription = CopyText.Previous.text(LocalLanguage.current),
                         tint = Color.White,
                         modifier = Modifier.size(38.dp)
                     )
@@ -341,7 +343,7 @@ fun NowPlayingScreen(
                 ) {
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Play/Pause",
+                        contentDescription = CopyText.Play.text(LocalLanguage.current),
                         tint = PulseBackground,
                         modifier = Modifier.size(42.dp)
                     )
@@ -353,7 +355,7 @@ fun NowPlayingScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Наступний",
+                        contentDescription = CopyText.Next.text(LocalLanguage.current),
                         tint = Color.White,
                         modifier = Modifier.size(38.dp)
                     )
@@ -367,7 +369,7 @@ fun NowPlayingScreen(
                         } else {
                             Icons.Rounded.Repeat
                         },
-                        contentDescription = "Повтор",
+                        contentDescription = CopyText.Repeat.text(LocalLanguage.current),
                         tint = if (isRepeatActive) palette.accent else Color.White.copy(alpha = 0.55f),
                         modifier = Modifier.size(24.dp)
                     )

@@ -67,3 +67,20 @@ internal class TikTokVideo(client: OkHttpClient = OkHttpClient()) {
 
     private companion object { const val MAX_BYTES = 48L * 1024 * 1024 }
 }
+
+/** Refresh only the exact post, retaining its session. Never repeat an AudD request. */
+internal suspend fun identifyPublicPost(
+    link: TikTokLink,
+    resolve: suspend (TikTokLink) -> TikTokPage,
+    process: suspend (HttpUrl) -> Recognition
+): Recognition {
+    val page = resolve(link)
+    val video = page.video ?: return Recognition.LinkFailure(LinkProblem.PAGE)
+    val result = process(video)
+    if (result != Recognition.LinkFailure(LinkProblem.HTTP, 403)) return result
+    kotlinx.coroutines.delay(500)
+    val fresh = resolve(page.link)
+    val next = fresh.video ?: return result
+    if (fresh.link.url != page.link.url || next == video) return result
+    return process(next)
+}

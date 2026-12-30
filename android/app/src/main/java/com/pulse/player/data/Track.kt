@@ -7,7 +7,7 @@ enum class TrackSource(val label: String) {
     SPOTIFY("Spotify"),
     SOUNDCLOUD("SoundCloud"),
     YOUTUBE_MUSIC("YT Music"),
-    LOCAL("Локальний")
+    LOCAL("Local")
 }
 
 @Serializable
@@ -35,12 +35,12 @@ enum class DownloadState {
 data class DownloadTask(
     val id: String,
     val url: String,
-    val title: String = "Отримання інформації...",
+    val title: String = "Getting track info…",
     val artist: String = "",
     val artworkUrl: String? = null,
     val source: TrackSource = TrackSource.YOUTUBE_MUSIC,
     val progress: Float = 0f,
-    val statusText: String = "У черзі...",
+    val statusText: String = "Queued",
     val state: DownloadState = DownloadState.QUEUED,
     val errorMessage: String? = null
 )

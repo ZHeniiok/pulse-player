@@ -38,4 +38,29 @@ class TikTokSessionTest {
         }
         assertTrue(jar.loadForRequest(media).isEmpty())
     }
+
+    @Test fun refreshUsesCanonicalPostAndOnlyRetriesChangedDownloads() = kotlinx.coroutines.runBlocking {
+        val short = requireNotNull(TikTokLink.fromText("https://vt.tiktok.com/YSJM2dQytN/"))
+        val post = requireNotNull(TikTokLink.fromText("https://www.tiktok.com/@tilo4847/video/7713111438008585524"))
+        val denied = Recognition.LinkFailure(LinkProblem.HTTP, 403)
+        for (next in listOf(media, media.newBuilder().addQueryParameter("fresh","1").build())) {
+            val requests = mutableListOf<TikTokLink>()
+            val result = identifyPublicPost(short, {
+                requests.add(it)
+                TikTokPage(post, if (it == short) media else next)
+            }) { if (it == media) denied else Recognition.NoMatch }
+            assertEquals(listOf(short, post), requests)
+            assertEquals(if (next == media) denied else Recognition.NoMatch, result)
+        }
+    }
+
+    @Test fun auddAccessErrorDoesNotRefreshTheVideo() = kotlinx.coroutines.runBlocking {
+        val link = requireNotNull(TikTokLink.fromUrl(page))
+        var calls = 0
+        assertEquals(Recognition.AccessDenied, identifyPublicPost(link, {
+            calls++
+            TikTokPage(link, media)
+        }) { Recognition.AccessDenied })
+        assertEquals(1, calls)
+    }
 }

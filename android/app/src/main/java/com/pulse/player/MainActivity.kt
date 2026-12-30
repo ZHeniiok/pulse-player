@@ -75,6 +75,7 @@ class MainActivity : RecognitionActivity() {
                     }
                 }
 
+                androidx.compose.runtime.CompositionLocalProvider(com.pulse.player.ui.i18n.LocalLanguage provides language) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     HomeScreen(
                         selectedTab = selectedTab,
@@ -154,6 +155,7 @@ class MainActivity : RecognitionActivity() {
                             )
                         }
                     }
+                }
                 }
             }
         }

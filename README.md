@@ -9,7 +9,7 @@
 ## Key Features
 
 ### Android (`/android`)
-- **Song recognition** (source builds after v1.2.0). Tap Search on a match to open Downloads and search for the artist and title.
+- **Song recognition** (source builds after v1.2.0). Tap Search on a match to open Downloads and search by song title only.
   - **TikTok links** open the player. With a saved AudD key, identification starts automatically. Otherwise tap **Use video audio**. A match opens a song card. Pulse refreshes the public link once after HTTP 403. When TikTok offers a public download for the matching post, Pulse temporarily downloads the video (up to 48 MiB) and extracts up to 12 seconds of audio on your phone. The video and extracted file are deleted after processing. Pulse uses one anonymous session for the post and video. TikTok cookies stay in memory for that attempt and are never sent to AudD. Only the audio sample goes to [AudD](https://docs.audd.io/). Captions, attached music credits and post URLs are excluded. Use videos you have permission to process.
   - **Audio and video files**. Choose **Downloads → Identify a song from a file** or share a file with Pulse Player and confirm. The phone extracts up to the first 12 seconds of audio and sends the clip to AudD. Pulse deletes the temporary clip after the request and leaves the original untouched.
   - The demo key has a limited quota. For a [personal key](https://dashboard.audd.io/), expand **AudD API token**. **Remember key on this phone** opts into encrypted storage with Android Keystore outside backups. Use **Forget saved key** in the same dialog to remove it.

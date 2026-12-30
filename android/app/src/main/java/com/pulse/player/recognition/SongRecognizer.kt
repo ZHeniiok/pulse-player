@@ -25,19 +25,13 @@ class SongRecognizer(private val context: Context) {
 
     internal suspend fun identify(link: TikTokLink, token: String): Recognition =
         withContext(Dispatchers.IO) {
-            val first = identifyPost(link, token)
-            if (first == Recognition.LinkFailure(LinkProblem.HTTP, 403)) {
-                kotlinx.coroutines.delay(500)
-                identifyPost(link, token)
-            } else first
-        }
-
-    private suspend fun identifyPost(link: TikTokLink, token: String): Recognition {
             val session = newTikTokSession(web)
-            val page = TikTokResolver(session).resolve(link)
-            val video = page.video ?: return Recognition.LinkFailure(LinkProblem.PAGE)
-            return TikTokVideo(session).withVideo(video, context.cacheDir) { file ->
-                linkResult(extractAndIdentify(Uri.fromFile(file), token))
+            val resolver = TikTokResolver(session)
+            val downloader = TikTokVideo(session)
+            identifyPublicPost(link, resolver::resolve) { video ->
+                downloader.withVideo(video, context.cacheDir) { file ->
+                    linkResult(extractAndIdentify(Uri.fromFile(file), token))
+                }
             }
         }
 

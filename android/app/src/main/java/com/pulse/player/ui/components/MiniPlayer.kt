@@ -1,5 +1,7 @@
 package com.pulse.player.ui.components
 
+import com.pulse.player.ui.i18n.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -115,7 +117,7 @@ fun MiniPlayer(
                 ) {
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Play/Pause",
+                        contentDescription = CopyText.Play.text(LocalLanguage.current),
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
@@ -126,7 +128,7 @@ fun MiniPlayer(
                 IconButton(onClick = onNext) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Наступний",
+                        contentDescription = CopyText.Next.text(LocalLanguage.current),
                         tint = Color.White.copy(alpha = 0.88f),
                         modifier = Modifier.size(26.dp)
                     )

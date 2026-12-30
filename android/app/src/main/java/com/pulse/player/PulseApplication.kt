@@ -1,5 +1,7 @@
 package com.pulse.player
 
+import com.pulse.player.ui.i18n.*
+
 import android.app.Application
 import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
@@ -43,7 +45,7 @@ class PulseApplication : Application() {
                 }
             } catch (e: Exception) {
                 Log.e("PulseApplication", "Failed to initialize yt-dlp/ffmpeg", e)
-                _engineError.value = e.localizedMessage ?: "Помилка ініціалізації рушія"
+                _engineError.value = e.localizedMessage ?: CopyText.Engine.text(playerLanguage)
             }
         }
     }

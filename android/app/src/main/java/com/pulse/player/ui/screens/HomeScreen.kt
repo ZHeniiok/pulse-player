@@ -1,5 +1,7 @@
 package com.pulse.player.ui.screens
 
+import com.pulse.player.ui.i18n.*
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -98,9 +100,9 @@ import com.pulse.player.ui.theme.SpotifyGreen
 import com.pulse.player.ui.theme.badgeColor
 import com.pulse.player.ui.theme.formatDuration
 
-enum class PulseTab(val label: String, val icon: ImageVector) {
-    MUSIC("Музика", Icons.Rounded.LibraryMusic),
-    DOWNLOADS("Завантаження", Icons.Rounded.Download)
+enum class PulseTab(val icon: ImageVector) {
+    MUSIC(Icons.Rounded.LibraryMusic),
+    DOWNLOADS(Icons.Rounded.Download)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -241,7 +243,7 @@ fun HomeScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Sync,
-                                contentDescription = "Синхронізація",
+                                contentDescription = CopyText.Sync.text(LocalLanguage.current),
                                 tint = if (syncState.isLoggedIn) PulseCyan else PulseTextPrimary
                             )
                         }
@@ -253,7 +255,7 @@ fun HomeScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Налаштування",
+                                contentDescription = CopyText.Settings.text(LocalLanguage.current),
                                 tint = PulseTextPrimary
                             )
                         }
@@ -437,7 +439,7 @@ fun HomeScreen(
                             trailingIcon = {
                                 if (linkInput.isNotEmpty()) {
                                     IconButton(onClick = { onInput("") }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Очистити", tint = PulseTextSecondary)
+                                        Icon(Icons.Rounded.Close, contentDescription = CopyText.Clear.text(LocalLanguage.current), tint = PulseTextSecondary)
                                     }
                                 } else {
                                     IconButton(
@@ -450,7 +452,7 @@ fun HomeScreen(
                                     ) {
                                         Icon(
                                             Icons.Rounded.ContentPaste,
-                                            contentDescription = "Вставити",
+                                            contentDescription = CopyText.Paste.text(LocalLanguage.current),
                                             tint = PulseCyan
                                         )
                                     }
@@ -557,7 +559,7 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             IconButton(onClick = onClearSearchResults) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Очистити", tint = PulseTextSecondary)
+                                Icon(Icons.Rounded.Close, contentDescription = CopyText.Clear.text(LocalLanguage.current), tint = PulseTextSecondary)
                             }
                         }
                     }
@@ -605,7 +607,7 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Download,
-                                    contentDescription = "Завантажити",
+                                    contentDescription = CopyText.Download.text(LocalLanguage.current),
                                     tint = PulseAccent,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -938,7 +940,7 @@ private fun PulseBottomNavBar(
                 ) {
                     Icon(
                         imageVector = tab.icon,
-                        contentDescription = tab.label,
+                        contentDescription = null,
                         tint = if (isSelected) Color.White else PulseTextSecondary,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1017,7 +1019,7 @@ private fun DownloadTaskCard(
             }
             if (task.state == DownloadState.FAILED || task.state == DownloadState.COMPLETED) {
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Закрити", tint = PulseTextSecondary)
+                    Icon(Icons.Rounded.Close, contentDescription = CopyText.Close.text(LocalLanguage.current), tint = PulseTextSecondary)
                 }
             }
         }
@@ -1115,7 +1117,7 @@ private fun TrackRow(
         IconButton(onClick = onToggleFavorite) {
             Icon(
                 imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = "Улюблене",
+                contentDescription = CopyText.Fav.text(LocalLanguage.current),
                 tint = if (track.isFavorite) PulsePink else PulseTextSecondary,
                 modifier = Modifier.size(21.dp)
             )
@@ -1124,7 +1126,7 @@ private fun TrackRow(
         IconButton(onClick = onDelete) {
             Icon(
                 imageVector = Icons.Rounded.DeleteOutline,
-                contentDescription = "Видалити",
+                contentDescription = CopyText.Delete.text(LocalLanguage.current),
                 tint = PulseTextSecondary.copy(alpha = 0.7f),
                 modifier = Modifier.size(20.dp)
             )

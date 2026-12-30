@@ -1,5 +1,7 @@
 package com.pulse.player.ui.components
 
+import com.pulse.player.ui.i18n.*
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -154,7 +156,7 @@ fun RecognitionDialog(
                         Text(str.linkPrivacy)
 
                         TextButton(onClick = { showKey = !showKey }) {
-                            Text("AudD API token" + if (saved) " ✓" else "")
+                            Text(CopyText.Token.text(LocalLanguage.current) + if (saved) " ✓" else "")
                         }
                         if (showKey) KeyOptions()
                     }
@@ -208,8 +210,8 @@ fun RecognitionDialog(
                         }
                     }
                 }
-                if (isTikTok && (state is Recognition.Match || state is Recognition.LinkFailure)) {
-                    TextButton(onClick = { showKey = !showKey }) { Text("AudD API token") }
+                if (isTikTok && (state is Recognition.Match)) {
+                    TextButton(onClick = { showKey = !showKey }) { Text(CopyText.Token.text(LocalLanguage.current)) }
                     if (showKey) {
                         KeyOptions()
                         Button(enabled = token.isNotBlank(), onClick = { submit(onIdentify) }) { Text(str.retry) }
@@ -229,8 +231,7 @@ fun RecognitionDialog(
                         }
                     }) { Text(str.retry) }
                 is Recognition.Match -> Button(onClick = {
-                    val song = listOf(state.artist, state.title).filter { it.isNotBlank() }.joinToString(" — ")
-                    onSearch(song)
+                    onSearch(state.title.trim())
                 }) { Text(stringsFor(language).searchBtn) }
                 else -> Unit
             }
@@ -255,7 +256,7 @@ private fun TokenField(token: String, onChange: (String) -> Unit) {
         value = token,
         onValueChange = onChange,
         singleLine = true,
-        label = { Text("AudD API token") },
+        label = { Text(CopyText.Token.text(LocalLanguage.current)) },
         visualTransformation = PasswordVisualTransformation()
     )
 }

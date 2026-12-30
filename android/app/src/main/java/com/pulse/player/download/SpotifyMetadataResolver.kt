@@ -1,5 +1,7 @@
 package com.pulse.player.download
 
+import com.pulse.player.ui.i18n.*
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -18,7 +20,7 @@ data class SpotifyTrackMeta(
     val durationMs: Long = 0L
 )
 
-class SpotifyMetadataResolver {
+class SpotifyMetadataResolver(private val context: android.content.Context) {
 
     private val client = OkHttpClient.Builder()
         .followRedirects(true)
@@ -48,7 +50,7 @@ class SpotifyMetadataResolver {
             fetchFromOEmbed(finalUrl)
         }.getOrNull()?.let { return@withContext it }
 
-        throw IllegalStateException("Не вдалося отримати дані треку зі Spotify. Перевір посилання.")
+        throw IllegalStateException(CopyText.Spotify.text(context.playerLanguage))
     }
 
     private fun resolveRedirects(url: String): String {
@@ -102,7 +104,7 @@ class SpotifyMetadataResolver {
             ?.joinToString(", ")
             ?.takeIf { it.isNotBlank() }
             ?: entity["subtitle"]?.jsonPrimitive?.content
-            ?: "Unknown Artist"
+            ?: CopyText.Artist.text(context.playerLanguage)
 
         val artworkUrl = entity["visualIdentity"]?.jsonObject
             ?.get("image")?.jsonArray
