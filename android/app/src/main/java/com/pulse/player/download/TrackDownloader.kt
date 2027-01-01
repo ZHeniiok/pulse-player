@@ -11,7 +11,10 @@ import com.pulse.player.data.TrackRepository
 import com.pulse.player.data.TrackSource
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -44,10 +47,28 @@ class TrackDownloader(
         .build()
 
     companion object {
-        private val URL_REGEX = Regex("""https?://[^\s<>"]+""")
+        private val URL_REGEX = Regex("""(?i)https?://[^\s<>"]+""")
 
         fun extractUrl(input: String): String? {
             return URL_REGEX.find(input.trim())?.value?.trimEnd('.', ',', ')', ']')
+        }
+
+        fun normalizeUrl(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isBlank()) return ""
+            val extracted = extractUrl(trimmed) ?: return ""
+            val schemeEnd = extracted.indexOf("://")
+            if (schemeEnd < 0) return extracted.trimEnd('/')
+            val scheme = extracted.substring(0, schemeEnd).lowercase()
+            val rest = extracted.substring(schemeEnd + 3)
+            val hostEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
+            return if (hostEnd < 0) {
+                "$scheme://${rest.lowercase()}"
+            } else {
+                val host = rest.substring(0, hostEnd).lowercase()
+                val tail = rest.substring(hostEnd).trimEnd('/')
+                "$scheme://$host$tail"
+            }
         }
 
         fun detectSource(url: String): TrackSource {
@@ -184,42 +205,47 @@ class TrackDownloader(
             addOption("-o", outputTemplate)
         }
 
-        YoutubeDL.getInstance().execute(request, taskId) { progress, _, line ->
-            val fraction = if (progress >= 0f) (progress / 100f).coerceIn(0f, 1f) else 0.5f
-            val status = when {
-                line.contains("[ExtractAudio]", ignoreCase = true) ||
-                    line.contains("ffmpeg", ignoreCase = true) -> CopyText.Convert.text(context.playerLanguage)
-                progress >= 0f -> CopyText.Progress.text(context.playerLanguage) + " ${progress.toInt()}%"
-                else -> CopyText.Audio.text(context.playerLanguage)
-            }
-            onUpdate {
-                copy(
-                    progress = fraction,
-                    statusText = status
+        val track = runCancellableDownloadSteps(
+            execute = {
+                YoutubeDL.getInstance().execute(request, taskId) { progress, _, line ->
+                    val fraction = if (progress >= 0f) (progress / 100f).coerceIn(0f, 1f) else 0.5f
+                    val status = when {
+                        line.contains("[ExtractAudio]", ignoreCase = true) ||
+                            line.contains("ffmpeg", ignoreCase = true) -> CopyText.Convert.text(context.playerLanguage)
+                        progress >= 0f -> CopyText.Progress.text(context.playerLanguage) + " ${progress.toInt()}%"
+                        else -> CopyText.Audio.text(context.playerLanguage)
+                    }
+                    onUpdate {
+                        copy(
+                            progress = fraction,
+                            statusText = status
+                        )
+                    }
+                }
+            },
+            buildTrack = {
+                val audioFile = repository.audioDir.listFiles()
+                    ?.firstOrNull { it.name.startsWith(trackId) && it.isFile && it.length() > 0 }
+                    ?: throw IllegalStateException(CopyText.Missing.text(context.playerLanguage))
+
+                if (durationMs <= 0L) {
+                    durationMs = extractDurationMs(audioFile)
+                }
+
+                Track(
+                    id = trackId,
+                    title = title,
+                    artist = artist,
+                    source = source,
+                    audioPath = audioFile.absolutePath,
+                    artworkPath = artworkPath,
+                    durationMs = durationMs,
+                    originalUrl = url
                 )
-            }
-        }
-
-        val audioFile = repository.audioDir.listFiles()
-            ?.firstOrNull { it.name.startsWith(trackId) && it.isFile && it.length() > 0 }
-            ?: throw IllegalStateException(CopyText.Missing.text(context.playerLanguage))
-
-        if (durationMs <= 0L) {
-            durationMs = extractDurationMs(audioFile)
-        }
-
-        val track = Track(
-            id = trackId,
-            title = title,
-            artist = artist,
-            source = source,
-            audioPath = audioFile.absolutePath,
-            artworkPath = artworkPath,
-            durationMs = durationMs,
-            originalUrl = url
+            },
+            addTrack = { repository.addTrack(it) },
+            saveErrorMessage = { libraryStringsFor(context.playerLanguage).saveTrackError }
         )
-
-        repository.addTrack(track)
 
         onUpdate {
             copy(
@@ -230,6 +256,12 @@ class TrackDownloader(
         }
 
         track
+    }
+
+    fun cancel(taskId: String): Boolean {
+        return runCatching {
+            YoutubeDL.getInstance().destroyProcessById(taskId)
+        }.getOrDefault(false)
     }
 
     private fun downloadArtwork(url: String, trackId: String): String? {
@@ -269,4 +301,25 @@ class TrackDownloader(
             else -> CopyText.UpdateError.text(context.playerLanguage)
         }
     }
+}
+
+internal suspend fun <T> runCancellableDownloadSteps(
+    execute: () -> Unit,
+    buildTrack: () -> T,
+    addTrack: suspend (T) -> Unit,
+    saveErrorMessage: () -> String
+): T {
+    currentCoroutineContext().ensureActive()
+    execute()
+    currentCoroutineContext().ensureActive()
+    val track = buildTrack()
+    currentCoroutineContext().ensureActive()
+    try {
+        addTrack(track)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw IllegalStateException(saveErrorMessage(), e)
+    }
+    return track
 }

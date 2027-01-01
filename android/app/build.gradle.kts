@@ -10,11 +10,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.pulse.player"
+        applicationId = "com.pulse.player.standalone"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 33
+        versionName = "2.5.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -22,8 +22,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            resValue("string", "app_name", "Pulse Player Debug")
+        }
         release {
             isMinifyEnabled = false
+            resValue("string", "app_name", "Pulse Player")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -90,4 +95,12 @@ dependencies {
     val youtubedlAndroid = "0.18.1"
     implementation("io.github.junkfood02.youtubedl-android:library:$youtubedlAndroid")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:$youtubedlAndroid")
+}
+
+// The local sync tests use the JDK HTTP server on loopback.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if (name.endsWith("UnitTestKotlin")) {
+        compilerOptions.noJdk.set(false)
+        compilerOptions.freeCompilerArgs.add("-Xadd-modules=jdk.httpserver")
+    }
 }

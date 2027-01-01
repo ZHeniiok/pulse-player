@@ -51,16 +51,22 @@ open class RecognitionViewModel(application: Application) : AndroidViewModel(app
         return sessionToken ?: keys.read()
     }
 
+    protected open fun onTikTokMatch(match: Recognition.Match) = Unit
+
     fun identifyClip(token: String? = null) {
         val source = pending ?: return
         val key = playbackToken(token)
         recognitionJob?.cancel()
         _recognition.value = Recognition.Working
         recognitionJob = viewModelScope.launch {
-            _recognition.value = when (source) {
+            val result = when (source) {
                 is Source.Clip -> recognizer.identify(source.uri, key)
                 is Source.TikTok -> recognizer.identify(source.link, key)
             }
+            if (source is Source.TikTok && result is Recognition.Match) {
+                onTikTokMatch(result)
+            }
+            _recognition.value = result
         }
     }
 

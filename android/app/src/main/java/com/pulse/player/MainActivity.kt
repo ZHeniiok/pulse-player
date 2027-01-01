@@ -50,7 +50,12 @@ class MainActivity : RecognitionActivity() {
         setContent {
             PulsePlayerTheme {
                 val tracks by viewModel.filteredTracks.collectAsState()
+                val allTracks by viewModel.tracks.collectAsState()
+                val trashedTracks by viewModel.trashedTracks.collectAsState()
+                val recognitionHistory by viewModel.recognitionHistory.collectAsState()
+                val previewState by viewModel.previewState.collectAsState()
                 val downloads by viewModel.downloads.collectAsState()
+                val duplicatePrompt by viewModel.duplicatePrompt.collectAsState()
                 val searchResults by viewModel.searchResults.collectAsState()
                 val isSearching by viewModel.isSearching.collectAsState()
                 val playbackState by viewModel.playbackState.collectAsState()
@@ -83,7 +88,12 @@ class MainActivity : RecognitionActivity() {
                         language = language,
                         onSelectLanguage = viewModel::setLanguage,
                         tracks = tracks,
+                        allTracks = allTracks,
+                        trashedTracks = trashedTracks,
+                        recognitionHistory = recognitionHistory,
+                        previewState = previewState,
                         downloads = downloads,
+                        duplicatePrompt = duplicatePrompt,
                         searchResults = searchResults,
                         isSearching = isSearching,
                         playbackState = playbackState,
@@ -103,13 +113,34 @@ class MainActivity : RecognitionActivity() {
                         onSelectSearchResult = { item ->
                             viewModel.enqueueDownload(item.url)
                         },
+                        onTogglePreview = viewModel::toggleSearchPreview,
+                        onPausePlayback = { viewModel.playerController.pauseForPreview() },
+                        onClearRecognitionHistory = viewModel::clearRecognitionHistory,
                         onClearSearchResults = viewModel::clearSearchResults,
+                        onCancelDownload = viewModel::cancelDownloadTask,
                         onDismissDownload = viewModel::dismissDownloadTask,
                         onPlayTrack = { track ->
                             viewModel.playTrack(track)
                         },
+                        onPlayPlaylistTrack = { track, list ->
+                            viewModel.playerController.playTrack(track, list)
+                        },
+                        onMoveQueueItem = { fromIndex, toIndex, expectedTrackId ->
+                            viewModel.playerController.moveQueueItem(fromIndex, toIndex, expectedTrackId)
+                        },
                         onToggleFavorite = viewModel::toggleFavorite,
+                        onEditTrack = viewModel::editTrack,
                         onDeleteTrack = viewModel::deleteTrack,
+                        onRestoreTrack = viewModel::restoreTrack,
+                        onDismissDuplicatePrompt = viewModel::dismissDuplicatePrompt,
+                        onPlayDuplicateTrack = { track ->
+                            viewModel.dismissDuplicatePrompt()
+                            viewModel.playTrack(track)
+                        },
+                        onRestoreDuplicateTrack = { track ->
+                            viewModel.dismissDuplicatePrompt()
+                            viewModel.restoreTrack(track.id)
+                        },
                         onUpdateEngine = viewModel::updateYtDlp,
                         onSyncAuth = viewModel::syncAuth,
                         onSyncLogout = viewModel::syncLogout,
@@ -141,6 +172,7 @@ class MainActivity : RecognitionActivity() {
                     ) {
                         if (activeTrack != null) {
                             NowPlayingScreen(
+                                lyricPosition = viewModel.playerController::lyricPosition,
                                 track = activeTrack,
                                 playbackState = playbackState,
                                 palette = palette,
@@ -199,6 +231,11 @@ class MainActivity : RecognitionActivity() {
     override fun acceptMusicLink(text: String) {
         activeTabFlow.value = PulseTab.DOWNLOADS
         viewModel.submitQueryOrUrl(text, shared = true)
+    }
+
+    override fun onStop() {
+        viewModel.stopPreviewOnLifecycleStop()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

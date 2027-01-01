@@ -1,4 +1,5 @@
 <resources>
-    <string name="app_name">Pulse Player</string>
     <string name="notification_channel_name">Music Playback</string>
+    <string name="widget_label">Pulse Player</string>
+    <string name="widget_description">Playback controls and current track on your home screen</string>
 </resources>

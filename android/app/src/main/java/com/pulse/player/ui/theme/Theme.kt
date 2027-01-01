@@ -7,11 +7,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
 import com.pulse.player.data.TrackSource
 import kotlinx.coroutines.Dispatchers
@@ -65,15 +67,29 @@ data class ArtworkPalette(
     val accent: Color
 )
 
+private val DefaultArtworkDominant = Color(0xFF2E1065)
+private val DefaultArtworkAccent = PulseAccent
+private val DefaultArtworkPalette = ArtworkPalette(DefaultArtworkDominant, DefaultArtworkAccent)
+
 @Composable
 fun rememberArtworkPalette(artworkPath: String?): ArtworkPalette {
-    var targetDominant by remember { mutableStateOf(Color(0xFF2E1065)) }
-    var targetAccent by remember { mutableStateOf(PulseAccent) }
+    val context = LocalContext.current
+    remember(context) {
+        PulseVisualPreferences.ensureLoaded(context)
+        Unit
+    }
+    val lightweightVisuals by PulseVisualPreferences.lightweightVisuals.collectAsState()
+    if (lightweightVisuals) {
+        return DefaultArtworkPalette
+    }
+
+    var targetDominant by remember { mutableStateOf(DefaultArtworkDominant) }
+    var targetAccent by remember { mutableStateOf(DefaultArtworkAccent) }
 
     LaunchedEffect(artworkPath) {
         if (artworkPath.isNullOrBlank()) {
-            targetDominant = Color(0xFF2E1065)
-            targetAccent = PulseAccent
+            targetDominant = DefaultArtworkDominant
+            targetAccent = DefaultArtworkAccent
             return@LaunchedEffect
         }
         val extracted = withContext(Dispatchers.IO) {
@@ -98,7 +114,14 @@ fun rememberArtworkPalette(artworkPath: String?): ArtworkPalette {
         if (extracted != null) {
             targetDominant = extracted.first
             targetAccent = extracted.second
+        } else {
+            targetDominant = DefaultArtworkDominant
+            targetAccent = DefaultArtworkAccent
         }
+    }
+
+    if (isSystemAnimatorScaleZero(context)) {
+        return ArtworkPalette(targetDominant, targetAccent)
     }
 
     val animatedDominant by animateColorAsState(

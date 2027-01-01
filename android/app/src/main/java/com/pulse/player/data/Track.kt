@@ -21,7 +21,10 @@ data class Track(
     val durationMs: Long = 0L,
     val addedAt: Long = System.currentTimeMillis(),
     val isFavorite: Boolean = false,
-    val originalUrl: String = ""
+    val originalUrl: String = "",
+    val favoriteRevision: Long = 0L,
+    val metadataRevision: Long = 0L,
+    val deletedAt: Long = 0L
 )
 
 enum class DownloadState {

@@ -1,8 +1,19 @@
 package com.pulse.player.ui.screens
 
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.doOnLayout
 import com.pulse.player.ui.i18n.*
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,52 +34,43 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.SystemUpdateAlt
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import com.pulse.player.download.SearchResultItem
-import com.pulse.player.sync.SyncUiState
-import com.pulse.player.ui.i18n.AppLanguage
-import com.pulse.player.ui.i18n.PulseStrings
-import com.pulse.player.ui.i18n.stringsFor
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,17 +78,36 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.pulse.player.data.DownloadState
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
+import com.pulse.player.CoverEditAction
+import com.pulse.player.DuplicateDownloadPrompt
+import kotlinx.coroutines.launch
 import com.pulse.player.data.DownloadTask
 import com.pulse.player.data.Track
+import com.pulse.player.download.SearchResultItem
+import com.pulse.player.isActiveDownloadState
 import com.pulse.player.player.PlaybackState
-import com.pulse.player.ui.components.IdentifyButton
+import com.pulse.player.player.PulseSleepTimer
+import com.pulse.player.search.SearchPreviewState
+import com.pulse.player.search.TikTokHistoryEntry
+import com.pulse.player.search.YouTubePreviewUrl
+import com.pulse.player.search.classifySearchResultVariant
+import com.pulse.player.search.matchLocalTrackForPreview
+import com.pulse.player.sync.SyncUiState
+import com.pulse.player.ui.components.SleepTimerDialog
+import com.pulse.player.ui.components.SleepTimerStatusBadge
 import com.pulse.player.ui.components.TrackArtwork
 import com.pulse.player.ui.theme.ArtworkPalette
 import com.pulse.player.ui.theme.PulseAccent
@@ -105,7 +127,6 @@ enum class PulseTab(val icon: ImageVector) {
     DOWNLOADS(Icons.Rounded.Download)
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     selectedTab: PulseTab,
@@ -113,7 +134,12 @@ fun HomeScreen(
     language: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
     tracks: List<Track>,
+    allTracks: List<Track>,
+    trashedTracks: List<Track>,
+    recognitionHistory: List<TikTokHistoryEntry>,
+    previewState: SearchPreviewState,
     downloads: List<DownloadTask>,
+    duplicatePrompt: DuplicateDownloadPrompt?,
     searchResults: List<SearchResultItem>,
     isSearching: Boolean,
     playbackState: PlaybackState,
@@ -131,11 +157,22 @@ fun HomeScreen(
     onDownloadUrl: (String) -> Unit,
     onIdentifyFile: () -> Unit,
     onSelectSearchResult: (SearchResultItem) -> Unit,
+    onTogglePreview: (SearchResultItem) -> Unit,
+    onPausePlayback: () -> Unit = {},
+    onClearRecognitionHistory: () -> Unit,
     onClearSearchResults: () -> Unit,
+    onCancelDownload: (String) -> Unit,
     onDismissDownload: (String) -> Unit,
     onPlayTrack: (Track) -> Unit,
+    onPlayPlaylistTrack: (Track, List<Track>) -> Unit,
+    onMoveQueueItem: (Int, Int, String) -> Unit = { _, _, _ -> },
     onToggleFavorite: (String) -> Unit,
+    onEditTrack: suspend (Track, String, String, CoverEditAction) -> String? = { _, _, _, _ -> null },
     onDeleteTrack: (String) -> Unit,
+    onRestoreTrack: (String) -> Unit,
+    onDismissDuplicatePrompt: () -> Unit,
+    onPlayDuplicateTrack: (Track) -> Unit,
+    onRestoreDuplicateTrack: (Track) -> Unit,
     onUpdateEngine: () -> Unit,
     onSyncAuth: (String, String, String, Boolean) -> Unit,
     onSyncLogout: () -> Unit,
@@ -143,14 +180,21 @@ fun HomeScreen(
     hasMiniPlayer: Boolean
 ) {
     var showSettings by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    val sleepDeadlineElapsedMs by PulseSleepTimer.deadlineElapsedMs.collectAsState()
+    var showPlaylistsDialog by remember { mutableStateOf(false) }
+    var showQueueDialog by remember { mutableStateOf(false) }
+    var showStatsDialog by remember { mutableStateOf(false) }
+    var showHistoryDialog by remember { mutableStateOf(false) }
+    var trackPendingDelete by remember { mutableStateOf<Track?>(null) }
+    var trackPendingEdit by remember { mutableStateOf<Track?>(null) }
+    var previewDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val context = LocalContext.current
     val str = remember(language) { stringsFor(language) }
+    val libStr = remember(language) { libraryStringsFor(language) }
+    val searchStr = remember(language) { searchStageStringsFor(language) }
 
-    val activeDownloadCount = downloads.count {
-        it.state == DownloadState.QUEUED ||
-            it.state == DownloadState.RESOLVING ||
-            it.state == DownloadState.DOWNLOADING
-    }
+    val activeDownloadCount = downloads.count { isActiveDownloadState(it.state) }
 
     Box(
         modifier = Modifier
@@ -185,46 +229,76 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(PulseAccent, PulsePink, PulseCyan)
+                                        listOf(PulseAccent, PulsePink)
                                     )
+                                )
+                                .border(
+                                    width = 0.8.dp,
+                                    color = Color.White.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(12.dp)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+                            ) {
+                                listOf(8.dp, 15.dp, 22.dp, 13.dp, 9.dp).forEach { barHeight ->
+                                    Box(
+                                        modifier = Modifier
+                                            .width(2.8.dp)
+                                            .height(barHeight)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color.White)
+                                    )
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
+                        Spacer(modifier = Modifier.width(11.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Pulse Player",
                                 color = PulseTextPrimary,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.3).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(if (engineReady) SpotifyGreen else Color(0xFFF59E0B))
+                            Spacer(modifier = Modifier.height(1.dp))
+                            if (sleepDeadlineElapsedMs != null) {
+                                SleepTimerStatusBadge(
+                                    deadlineElapsedMs = sleepDeadlineElapsedMs,
+                                    onClick = { showSleepTimerDialog = true }
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (engineReady) str.engineReady else str.engineStarting,
-                                    color = PulseTextSecondary,
-                                    fontSize = 12.sp
-                                )
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(if (engineReady) SpotifyGreen else Color(0xFFF59E0B))
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (engineReady) str.engineReady else str.engineStarting,
+                                        color = PulseTextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -235,30 +309,51 @@ fun HomeScreen(
                                 if (syncState.isLoggedIn) onSyncNow() else showSettings = true
                             },
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (syncState.isLoggedIn) PulseCyan.copy(alpha = 0.18f)
+                                    if (syncState.isLoggedIn) PulseCyan.copy(alpha = 0.16f)
                                     else Color.White.copy(alpha = 0.07f)
+                                )
+                                .border(
+                                    width = 0.8.dp,
+                                    color = if (syncState.isLoggedIn) PulseCyan.copy(alpha = 0.35f)
+                                    else Color.White.copy(alpha = 0.09f),
+                                    shape = RoundedCornerShape(12.dp)
                                 )
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Sync,
                                 contentDescription = CopyText.Sync.text(LocalLanguage.current),
-                                tint = if (syncState.isLoggedIn) PulseCyan else PulseTextPrimary
+                                tint = if (syncState.isLoggedIn) PulseCyan else PulseTextPrimary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         IconButton(
                             onClick = { showSettings = true },
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(Color.White.copy(alpha = 0.07f))
+                                .border(
+                                    width = 0.8.dp,
+                                    color = Color.White.copy(alpha = 0.09f),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
                                 contentDescription = CopyText.Settings.text(LocalLanguage.current),
-                                tint = PulseTextPrimary
+                                tint = PulseTextPrimary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
+                    }
+                    if (showSleepTimerDialog) {
+                        SleepTimerDialog(
+                            deadlineElapsedMs = sleepDeadlineElapsedMs,
+                            onDismiss = { showSleepTimerDialog = false }
+                        )
                     }
                 }
             }
@@ -276,9 +371,74 @@ fun HomeScreen(
                                 text = "${str.myMusic} (${tracks.size})",
                                 color = PulseTextPrimary,
                                 fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IconButton(
+                                    onClick = { showStatsDialog = true },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(PulseSurfaceElevated)
+                                        .border(
+                                            1.dp,
+                                            Color.White.copy(alpha = 0.1f),
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.BarChart,
+                                        contentDescription = statsButtonLabelFor(LocalLanguage.current),
+                                        tint = PulseCyan,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                if (playbackState.queueIds.isNotEmpty()) {
+                                    val queueStrings = remember(language) { queueStringsFor(language) }
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(PulseSurfaceElevated)
+                                            .border(
+                                                1.dp,
+                                                Color.White.copy(alpha = 0.1f),
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { showQueueDialog = true }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.QueueMusic,
+                                            contentDescription = queueStrings.title,
+                                            tint = PulseAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = playbackState.queueIds.size.toString(),
+                                            color = PulseTextPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             FilterChip(
                                 selected = onlyFavorites,
                                 onClick = onToggleOnlyFavorites,
@@ -294,6 +454,24 @@ fun HomeScreen(
                                     selectedContainerColor = PulsePink.copy(alpha = 0.22f),
                                     selectedLabelColor = PulsePink,
                                     selectedLeadingIconColor = PulsePink
+                                )
+                            )
+
+                            FilterChip(
+                                selected = showPlaylistsDialog,
+                                onClick = { showPlaylistsDialog = true },
+                                label = { Text(playlistTitleFor(LocalLanguage.current), fontSize = 13.sp) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.QueueMusic,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PulseAccent.copy(alpha = 0.22f),
+                                    selectedLabelColor = PulseAccent,
+                                    selectedLeadingIconColor = PulseAccent
                                 )
                             )
                         }
@@ -390,138 +568,25 @@ fun HomeScreen(
                             isPlaying = isCurrent && playbackState.isPlaying,
                             onClick = { onPlayTrack(track) },
                             onToggleFavorite = { onToggleFavorite(track.id) },
-                            onDelete = { onDeleteTrack(track.id) }
+                            onEdit = { trackPendingEdit = track },
+                            onDelete = { trackPendingDelete = track }
                         )
                     }
                 }
             } else {
                 // ===== TAB 2: DOWNLOADS =====
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(PulseSurface.copy(alpha = 0.94f))
-                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
-                            .padding(18.dp)
-                    ) {
-                        Text(
-                            text = str.findOrDownload,
-                            color = PulseTextPrimary,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = str.sourcesSubtitle,
-                            color = PulseTextSecondary,
-                            fontSize = 12.sp
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        OutlinedTextField(
-                            value = linkInput,
-                            onValueChange = { onInput(it) },
-                            placeholder = {
-                                Text(
-                                    str.queryOrLinkPlaceholder,
-                                    color = PulseTextSecondary.copy(alpha = 0.7f),
-                                    fontSize = 14.sp
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Rounded.Link,
-                                    contentDescription = null,
-                                    tint = PulseAccent
-                                )
-                            },
-                            trailingIcon = {
-                                if (linkInput.isNotEmpty()) {
-                                    IconButton(onClick = { onInput("") }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = CopyText.Clear.text(LocalLanguage.current), tint = PulseTextSecondary)
-                                    }
-                                } else {
-                                    IconButton(
-                                        onClick = {
-                                            val clipText = clipboard.getText()?.text
-                                            if (!clipText.isNullOrBlank()) {
-                                                onInput(clipText)
-                                            }
-                                        }
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.ContentPaste,
-                                            contentDescription = CopyText.Paste.text(LocalLanguage.current),
-                                            tint = PulseCyan
-                                        )
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    if (linkInput.isNotBlank()) {
-                                        onDownloadUrl(linkInput)
-                                        onInput("")
-                                    }
-                                }
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PulseAccent,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-                                focusedContainerColor = PulseSurfaceElevated,
-                                unfocusedContainerColor = PulseSurfaceElevated,
-                                focusedTextColor = PulseTextPrimary,
-                                unfocusedTextColor = PulseTextPrimary
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Button(
-                            onClick = {
-                                val toDownload = linkInput.ifBlank { clipboard.getText()?.text.orEmpty() }
-                                if (toDownload.isNotBlank()) {
-                                    onDownloadUrl(toDownload)
-                                    onInput("")
-                                }
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent
-                            ),
-                            contentPadding = PaddingValues(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(PulseAccent, PulsePink)
-                                    )
-                                )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (linkInput.isBlank()) str.pasteAndDownload else str.searchBtn,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        IdentifyButton(language, onIdentifyFile)
-                    }
+                    DownloadInputCard(
+                        language = language,
+                        strings = str,
+                        searchStrings = searchStr,
+                        historyCount = recognitionHistory.size,
+                        linkInput = linkInput,
+                        onInput = onInput,
+                        onDownloadUrl = onDownloadUrl,
+                        onIdentifyFile = onIdentifyFile,
+                        onOpenHistory = { showHistoryDialog = true }
+                    )
                 }
 
                 // Multi-result track search results
@@ -559,60 +624,38 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             IconButton(onClick = onClearSearchResults) {
-                                Icon(Icons.Rounded.Close, contentDescription = CopyText.Clear.text(LocalLanguage.current), tint = PulseTextSecondary)
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = CopyText.Clear.text(LocalLanguage.current),
+                                    tint = PulseTextSecondary
+                                )
                             }
                         }
                     }
                     items(searchResults, key = { it.id }) { item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(PulseSurfaceElevated)
-                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                                .clickable { onSelectSearchResult(item) }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TrackArtwork(
-                                artworkPath = item.artworkUrl,
-                                modifier = Modifier.size(50.dp),
-                                cornerRadius = 11.dp
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.title,
-                                    color = PulseTextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "${item.artist} • ${formatDuration(item.durationMs)}",
-                                    color = PulseCyan,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = { onSelectSearchResult(item) },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(PulseAccent.copy(alpha = 0.22f))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Download,
-                                    contentDescription = CopyText.Download.text(LocalLanguage.current),
-                                    tint = PulseAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
+                        val variant = remember(item.title) { classifySearchResultVariant(item.title) }
+                        val canPreview = remember(item, allTracks) { matchLocalTrackForPreview(item, allTracks) != null }
+                        SearchResultRow(
+                            item = item,
+                            variant = variant,
+                            canPreview = canPreview,
+                            isPreviewActive = canPreview && previewState.activeItemId == item.id,
+                            searchStrings = searchStr,
+                            onTogglePreview = {
+                                if (canPreview) {
+                                    onTogglePreview(item)
+                                } else {
+                                    val videoId = YouTubePreviewUrl.resolveVideoId(item)
+                                    if (videoId != null) {
+                                        onPausePlayback()
+                                        previewDialog = item.title to videoId
+                                    } else {
+                                        Toast.makeText(context, searchStr.previewUnavailable, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            onSelect = { onSelectSearchResult(item) }
+                        )
                     }
                 }
 
@@ -647,6 +690,8 @@ fun HomeScreen(
                     items(downloads, key = { it.id }) { task ->
                         DownloadTaskCard(
                             task = task,
+                            libraryStrings = libStr,
+                            onCancel = { onCancelDownload(task.id) },
                             onDismiss = { onDismissDownload(task.id) }
                         )
                     }
@@ -664,228 +709,242 @@ fun HomeScreen(
         )
     }
 
-    if (showSettings) {
-        var serverInput by remember(syncState.serverUrl) { mutableStateOf(syncState.serverUrl) }
-        var userInput by remember { mutableStateOf(syncState.username) }
-        var passInput by remember { mutableStateOf("") }
+    trackPendingEdit?.let { track ->
+        EditTrackDialog(
+            track = track,
+            onSave = { title, artist, coverAction ->
+                val error = onEditTrack(track, title, artist, coverAction)
+                if (error == null) {
+                    trackPendingEdit = null
+                }
+                error
+            },
+            onDismiss = { trackPendingEdit = null }
+        )
+    }
 
-        ModalBottomSheet(
-            onDismissRequest = { showSettings = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = PulseSurface
+    trackPendingDelete?.let { track ->
+        DeleteTrackConfirmDialog(
+            track = track,
+            libraryStrings = libStr,
+            onConfirm = {
+                onDeleteTrack(track.id)
+                trackPendingDelete = null
+            },
+            onDismiss = { trackPendingDelete = null }
+        )
+    }
+
+    duplicatePrompt?.let { prompt ->
+        DuplicateDownloadDialog(
+            prompt = prompt,
+            libraryStrings = libStr,
+            onPlay = onPlayDuplicateTrack,
+            onRestore = onRestoreDuplicateTrack,
+            onDismiss = onDismissDuplicatePrompt
+        )
+    }
+
+    if (showHistoryDialog) {
+        TikTokHistoryDialog(
+            entries = recognitionHistory,
+            searchStrings = searchStr,
+            libraryStrings = libStr,
+            onClear = onClearRecognitionHistory,
+            onDismiss = { showHistoryDialog = false }
+        )
+    }
+
+    previewDialog?.let { (title, videoId) ->
+        YouTubePreviewDialog(
+            title = title,
+            videoId = videoId,
+            onDismiss = { previewDialog = null }
+        )
+    }
+
+    if (showPlaylistsDialog) {
+        PlaylistsDialog(
+            allTracks = allTracks,
+            playbackState = playbackState,
+            onPlayTrack = onPlayPlaylistTrack,
+            onDismiss = { showPlaylistsDialog = false }
+        )
+    }
+
+    if (showQueueDialog) {
+        QueueDialog(
+            queueIds = playbackState.queueIds,
+            allTracks = allTracks,
+            playbackState = playbackState,
+            onMoveItem = onMoveQueueItem,
+            onDismiss = { showQueueDialog = false }
+        )
+    }
+
+    if (showStatsDialog) {
+        ListeningStatsDialog(
+            allTracks = allTracks,
+            onDismiss = { showStatsDialog = false }
+        )
+    }
+
+    if (showSettings) {
+        HomeSettingsSheet(
+            language = language,
+            strings = str,
+            libraryStrings = libStr,
+            onSelectLanguage = onSelectLanguage,
+            syncState = syncState,
+            trashedTracks = trashedTracks,
+            storageFormatted = storageFormatted,
+            isUpdatingEngine = isUpdatingEngine,
+            onSyncAuth = onSyncAuth,
+            onSyncLogout = onSyncLogout,
+            onSyncNow = onSyncNow,
+            onRestoreTrack = onRestoreTrack,
+            onUpdateEngine = onUpdateEngine,
+            onDismiss = { showSettings = false }
+        )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun YouTubePreviewDialog(
+    title: String,
+    videoId: String,
+    onDismiss: () -> Unit
+) {
+    val embedHtml = remember(videoId) { YouTubePreviewUrl.buildEmbedHtml(videoId) }
+    if (embedHtml == null) {
+        onDismiss()
+        return
+    }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun disposeWebView() {
+        webViewRef?.let { wv ->
+            wv.stopLoading()
+            wv.loadUrl("about:blank")
+            wv.clearHistory()
+            wv.removeAllViews()
+            wv.destroy()
+            webViewRef = null
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                disposeWebView()
+                onDismiss()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            disposeWebView()
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(PulseSurfaceElevated)
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                .padding(12.dp)
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = str.settingsTitle,
+                    text = title,
                     color = PulseTextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
-
-                // Language Selector (5 popular languages, EN default)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(PulseSurfaceElevated)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = str.languageLabel,
-                        color = PulseTextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        AppLanguage.entries.forEach { langOption ->
-                            FilterChip(
-                                selected = language == langOption,
-                                onClick = { onSelectLanguage(langOption) },
-                                label = { Text(langOption.displayName, fontSize = 13.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = PulseAccent.copy(alpha = 0.28f),
-                                    selectedLabelColor = Color.White
-                                )
-                            )
-                        }
-                    }
-                }
-
-                // Account & PC Sync Card
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(PulseSurfaceElevated)
-                        .border(1.dp, PulseCyan.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = str.accountSyncTitle,
-                        color = PulseCyan,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    if (syncState.isLoggedIn) {
-                        Text(
-                            text = "${str.accountLabel}: ${syncState.username}\n${str.serverLabel}: ${syncState.serverUrl}",
-                            color = PulseTextPrimary,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
-                        )
-                        if (syncState.statusText.isNotBlank()) {
-                            Text(syncState.statusText, color = SpotifyGreen, fontSize = 12.sp)
-                        }
-                        if (!syncState.errorText.isNullOrBlank()) {
-                            Text(syncState.errorText, color = Color(0xFFF87171), fontSize = 12.sp)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = onSyncNow,
-                                enabled = !syncState.isSyncing,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PulseCyan),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                if (syncState.isSyncing) {
-                                    CircularProgressIndicator(
-                                        color = PulseBackground,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                } else {
-                                    Text(str.syncNowBtn, color = PulseBackground, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Button(
-                                onClick = onSyncLogout,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.1f))
-                            ) {
-                                Text(str.logoutBtn, color = PulseTextPrimary)
-                            }
-                        }
-                    } else {
-                        OutlinedTextField(
-                            value = serverInput,
-                            onValueChange = { serverInput = it },
-                            label = { Text(str.serverAddressLabel, fontSize = 12.sp) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = userInput,
-                            onValueChange = { userInput = it },
-                            label = { Text(str.usernameLabel, fontSize = 12.sp) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = passInput,
-                            onValueChange = { passInput = it },
-                            label = { Text(str.passwordLabel, fontSize = 12.sp) },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (!syncState.errorText.isNullOrBlank()) {
-                            Text(syncState.errorText, color = Color(0xFFF87171), fontSize = 12.sp)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = { onSyncAuth(serverInput, userInput, passInput, false) },
-                                enabled = !syncState.isSyncing,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PulseAccent),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(str.loginBtn, color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                            Button(
-                                onClick = { onSyncAuth(serverInput, userInput, passInput, true) },
-                                enabled = !syncState.isSyncing,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f)),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(str.registerBtn, color = Color.White)
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(PulseSurfaceElevated)
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(str.storageUsed, color = PulseTextPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(str.storageSubtitle, color = PulseTextSecondary, fontSize = 12.sp)
-                    }
-                    Text(storageFormatted, color = PulseCyan, fontWeight = FontWeight.Bold)
-                }
-
-                Button(
-                    onClick = onUpdateEngine,
-                    enabled = !isUpdatingEngine,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PulseAccent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    if (isUpdatingEngine) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(str.updatingYtDlp, color = Color.White)
-                    } else {
-                        Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, tint = Color.White)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(str.updateYtDlpBtn, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(PulseSurfaceElevated)
-                        .padding(14.dp)
-                ) {
-                    Text(
-                        text = str.islandTip,
-                        color = PulseTextSecondary,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = CopyText.Clear.text(LocalLanguage.current),
+                        tint = PulseTextSecondary
                     )
                 }
-
-                Spacer(modifier = Modifier.height(22.dp))
             }
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .background(Color.Black),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        setBackgroundColor(android.graphics.Color.BLACK)
+                        settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            mediaPlaybackRequiresUserGesture = true
+                            allowFileAccess = false
+                            allowContentAccess = false
+                            @Suppress("DEPRECATION")
+                            allowFileAccessFromFileURLs = false
+                            @Suppress("DEPRECATION")
+                            allowUniversalAccessFromFileURLs = false
+                            cacheMode = WebSettings.LOAD_NO_CACHE
+                            javaScriptCanOpenWindowsAutomatically = false
+                            setSupportMultipleWindows(false)
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        }
+                        webChromeClient = WebChromeClient()
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                if (request == null) return true
+                                if (request.isForMainFrame) return true
+                                return request.url?.scheme?.lowercase() != "https"
+                            }
+                        }
+                        webViewRef = this
+                        doOnLayout {
+                            if (webViewRef === this && width > 0 && height > 0) {
+                                loadDataWithBaseURL(
+                                    YouTubePreviewUrl.EMBED_REFERRER,
+                                    embedHtml,
+                                    "text/html",
+                                    "UTF-8",
+                                    null
+                                )
+                            }
+                        }
+                    }
+                }
+            )
         }
     }
 }
@@ -904,147 +963,94 @@ private fun PulseBottomNavBar(
             .background(PulseBackground.copy(alpha = 0.96f))
             .border(
                 width = 0.8.dp,
-                color = Color.White.copy(alpha = 0.08f)
+                color = Color.White.copy(alpha = 0.07f)
             )
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         PulseTab.entries.forEach { tab ->
             val isSelected = tab == selectedTab
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         if (isSelected) {
                             Brush.horizontalGradient(
-                                listOf(PulseAccent.copy(alpha = 0.28f), PulsePink.copy(alpha = 0.24f))
+                                listOf(PulseCyan.copy(alpha = 0.16f), PulseAccent.copy(alpha = 0.22f))
                             )
                         } else {
                             Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                         }
                     )
                     .border(
-                        width = 1.dp,
-                        color = if (isSelected) PulseAccent.copy(alpha = 0.55f) else Color.Transparent,
-                        shape = RoundedCornerShape(16.dp)
+                        width = 0.8.dp,
+                        color = if (isSelected) PulseCyan.copy(alpha = 0.38f) else Color.Transparent,
+                        shape = RoundedCornerShape(14.dp)
                     )
                     .clickable { onSelectTab(tab) },
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = null,
-                        tint = if (isSelected) Color.White else PulseTextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    val tabLabel = if (tab == PulseTab.MUSIC) strings.tabMusic else strings.tabDownloads
-                    Text(
-                        text = tabLabel,
-                        color = if (isSelected) Color.White else PulseTextSecondary,
-                        fontSize = 14.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                    )
-                    if (tab == PulseTab.DOWNLOADS && activeDownloadCount > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = null,
+                            tint = if (isSelected) PulseCyan else PulseTextSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(PulsePink)
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = activeDownloadCount.toString(),
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        val tabLabel = if (tab == PulseTab.MUSIC) strings.tabMusic else strings.tabDownloads
+                        Text(
+                            text = tabLabel,
+                            color = if (isSelected) PulseTextPrimary else PulseTextSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (tab == PulseTab.DOWNLOADS && activeDownloadCount > 0) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(PulsePink)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = activeDownloadCount.toString(),
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DownloadTaskCard(
-    task: DownloadTask,
-    onDismiss: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(PulseSurfaceElevated)
-            .border(
-                1.dp,
-                if (task.state == DownloadState.FAILED) Color(0xFFEF4444).copy(alpha = 0.45f)
-                else Color.White.copy(alpha = 0.08f),
-                RoundedCornerShape(18.dp)
-            )
-            .padding(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TrackArtwork(
-                artworkPath = task.artworkUrl,
-                modifier = Modifier.size(46.dp),
-                cornerRadius = 10.dp
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = task.title,
-                    color = PulseTextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = task.errorMessage ?: task.statusText,
-                    color = if (task.state == DownloadState.FAILED) Color(0xFFF87171) else PulseTextSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (task.state == DownloadState.FAILED || task.state == DownloadState.COMPLETED) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = CopyText.Close.text(LocalLanguage.current), tint = PulseTextSecondary)
-                }
-            }
-        }
-
-        AnimatedVisibility(visible = task.state == DownloadState.DOWNLOADING || task.state == DownloadState.RESOLVING) {
-            Column {
-                Spacer(modifier = Modifier.height(10.dp))
-                if (task.state == DownloadState.RESOLVING) {
-                    LinearProgressIndicator(
-                        color = task.source.badgeColor(),
-                        trackColor = Color.White.copy(alpha = 0.1f),
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        progress = { task.progress },
-                        color = task.source.badgeColor(),
-                        trackColor = Color.White.copy(alpha = 0.1f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .width(22.dp)
+                            .height(2.5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSelected) {
+                                    Brush.horizontalGradient(listOf(PulseCyan, PulseAccent))
+                                } else {
+                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                                }
+                            )
                     )
                 }
             }
@@ -1059,6 +1065,7 @@ private fun TrackRow(
     isPlaying: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     Row(
@@ -1066,70 +1073,430 @@ private fun TrackRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(
-                if (isCurrent) PulseAccent.copy(alpha = 0.14f) else PulseSurface.copy(alpha = 0.72f)
+                if (isCurrent) PulseAccent.copy(alpha = 0.14f) else PulseSurface.copy(alpha = 0.78f)
             )
             .border(
-                width = 1.dp,
-                color = if (isCurrent) PulseAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.05f),
+                width = 0.8.dp,
+                color = if (isCurrent) PulseAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f),
                 shape = RoundedCornerShape(16.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         TrackArtwork(
             artworkPath = track.artworkPath,
-            modifier = Modifier.size(54.dp),
-            cornerRadius = 12.dp,
+            modifier = Modifier.size(50.dp),
+            cornerRadius = 11.dp,
             isPlayingOverlay = isPlaying
         )
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(10.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
-                color = if (isCurrent) PulseAccent else PulseTextPrimary,
-                fontSize = 15.sp,
+                color = if (isCurrent) PulseCyan else PulseTextPrimary,
+                fontSize = 14.5.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
                         .background(track.source.badgeColor())
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = "${track.artist} • ${formatDuration(track.durationMs)}",
                     color = PulseTextSecondary,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        IconButton(onClick = onToggleFavorite) {
+        Spacer(modifier = Modifier.width(2.dp))
+
+        IconButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.size(48.dp)
+        ) {
             Icon(
                 imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = CopyText.Fav.text(LocalLanguage.current),
                 tint = if (track.isFavorite) PulsePink else PulseTextSecondary,
-                modifier = Modifier.size(21.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
 
-        IconButton(onClick = onDelete) {
+        IconButton(
+            onClick = onEdit,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Edit,
+                contentDescription = trackEditStringsFor(LocalLanguage.current).editAction,
+                tint = PulseTextSecondary.copy(alpha = 0.85f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.size(48.dp)
+        ) {
             Icon(
                 imageVector = Icons.Rounded.DeleteOutline,
                 contentDescription = CopyText.Delete.text(LocalLanguage.current),
-                tint = PulseTextSecondary.copy(alpha = 0.7f),
+                tint = PulseTextSecondary.copy(alpha = 0.72f),
                 modifier = Modifier.size(20.dp)
             )
+        }
+    }
+}
+
+private data class TrackEditStrings(
+    val dialogTitle: String,
+    val editAction: String,
+    val titleLabel: String,
+    val artistLabel: String,
+    val titleRequired: String,
+    val chooseCover: String,
+    val replaceCover: String,
+    val removeCover: String,
+    val cancel: String,
+    val save: String
+)
+
+private fun trackEditStringsFor(lang: AppLanguage): TrackEditStrings = when (lang) {
+    AppLanguage.RU -> TrackEditStrings(
+        dialogTitle = "Редактировать трек",
+        editAction = "Редактировать трек",
+        titleLabel = "Название",
+        artistLabel = "Исполнитель (необязательно)",
+        titleRequired = "Введите название трека",
+        chooseCover = "Выбрать обложку",
+        replaceCover = "Заменить",
+        removeCover = "Убрать",
+        cancel = "Отмена",
+        save = "Сохранить"
+    )
+    AppLanguage.ES -> TrackEditStrings(
+        dialogTitle = "Editar canción",
+        editAction = "Editar canción",
+        titleLabel = "Título",
+        artistLabel = "Artista (opcional)",
+        titleRequired = "Introduce un título",
+        chooseCover = "Elegir portada",
+        replaceCover = "Cambiar",
+        removeCover = "Quitar",
+        cancel = "Cancelar",
+        save = "Guardar"
+    )
+    AppLanguage.DE -> TrackEditStrings(
+        dialogTitle = "Titel bearbeiten",
+        editAction = "Titel bearbeiten",
+        titleLabel = "Titel",
+        artistLabel = "Interpret (optional)",
+        titleRequired = "Titel eingeben",
+        chooseCover = "Cover wählen",
+        replaceCover = "Ersetzen",
+        removeCover = "Entfernen",
+        cancel = "Abbrechen",
+        save = "Speichern"
+    )
+    AppLanguage.FR -> TrackEditStrings(
+        dialogTitle = "Modifier le titre",
+        editAction = "Modifier le titre",
+        titleLabel = "Titre",
+        artistLabel = "Artiste (facultatif)",
+        titleRequired = "Saisis un titre",
+        chooseCover = "Choisir une pochette",
+        replaceCover = "Remplacer",
+        removeCover = "Retirer",
+        cancel = "Annuler",
+        save = "Enregistrer"
+    )
+    AppLanguage.EN -> TrackEditStrings(
+        dialogTitle = "Edit track",
+        editAction = "Edit track",
+        titleLabel = "Title",
+        artistLabel = "Artist (optional)",
+        titleRequired = "Enter a track title",
+        chooseCover = "Choose cover",
+        replaceCover = "Replace",
+        removeCover = "Remove",
+        cancel = "Cancel",
+        save = "Save"
+    )
+}
+
+@Composable
+private fun EditTrackDialog(
+    track: Track,
+    onSave: suspend (String, String, CoverEditAction) -> String?,
+    onDismiss: () -> Unit
+) {
+    val str = trackEditStringsFor(LocalLanguage.current)
+    val scope = rememberCoroutineScope()
+
+    var title by remember(track.id) { mutableStateOf(track.title) }
+    var artist by remember(track.id) { mutableStateOf(track.artist) }
+    var coverAction by remember(track.id) { mutableStateOf<CoverEditAction>(CoverEditAction.Keep) }
+    var isSaving by remember(track.id) { mutableStateOf(false) }
+    var errorMessage by remember(track.id) { mutableStateOf<String?>(null) }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coverAction = CoverEditAction.Replace(uri)
+            errorMessage = null
+        }
+    }
+
+    val hasCover = when (coverAction) {
+        CoverEditAction.Keep -> !track.artworkPath.isNullOrBlank()
+        CoverEditAction.Remove -> false
+        is CoverEditAction.Replace -> true
+    }
+
+    Dialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .imePadding()
+                .clip(RoundedCornerShape(24.dp))
+                .background(PulseSurfaceElevated)
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = str.dialogTitle,
+                    color = PulseTextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    enabled = !isSaving,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = CopyText.Close.text(LocalLanguage.current),
+                        tint = PulseTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when (val action = coverAction) {
+                    CoverEditAction.Keep -> {
+                        TrackArtwork(
+                            artworkPath = track.artworkPath,
+                            modifier = Modifier.size(76.dp),
+                            cornerRadius = 14.dp
+                        )
+                    }
+                    CoverEditAction.Remove -> {
+                        TrackArtwork(
+                            artworkPath = null,
+                            modifier = Modifier.size(76.dp),
+                            cornerRadius = 14.dp
+                        )
+                    }
+                    is CoverEditAction.Replace -> {
+                        Box(
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(PulseSurface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                model = action.uri,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { imagePicker.launch("image/*") },
+                        enabled = !isSaving,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Image,
+                            contentDescription = null,
+                            tint = PulseAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (hasCover) str.replaceCover else str.chooseCover,
+                            color = PulseTextPrimary,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (hasCover) {
+                        TextButton(
+                            onClick = {
+                                coverAction = CoverEditAction.Remove
+                                errorMessage = null
+                            },
+                            enabled = !isSaving,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.align(Alignment.Start)
+                        ) {
+                            Text(
+                                text = str.removeCover,
+                                color = PulsePink,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = {
+                    title = it
+                    if (errorMessage != null) errorMessage = null
+                },
+                label = { Text(str.titleLabel) },
+                singleLine = true,
+                enabled = !isSaving,
+                isError = title.isBlank() && errorMessage != null,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = PulseAccent,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+                    focusedTextColor = PulseTextPrimary,
+                    unfocusedTextColor = PulseTextPrimary,
+                    focusedLabelColor = PulseAccent,
+                    unfocusedLabelColor = PulseTextSecondary,
+                    cursorColor = PulseAccent
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = artist,
+                onValueChange = {
+                    artist = it
+                    if (errorMessage != null) errorMessage = null
+                },
+                label = { Text(str.artistLabel) },
+                singleLine = true,
+                enabled = !isSaving,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = PulseAccent,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+                    focusedTextColor = PulseTextPrimary,
+                    unfocusedTextColor = PulseTextPrimary,
+                    focusedLabelColor = PulseAccent,
+                    unfocusedLabelColor = PulseTextSecondary,
+                    cursorColor = PulseAccent
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (!errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage.orEmpty(),
+                    color = PulsePink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    enabled = !isSaving
+                ) {
+                    Text(str.cancel, color = PulseTextSecondary)
+                }
+
+                Button(
+                    onClick = {
+                        val trimmedTitle = title.trim()
+                        if (trimmedTitle.isBlank()) {
+                            errorMessage = str.titleRequired
+                            return@Button
+                        }
+                        if (isSaving) return@Button
+                        isSaving = true
+                        errorMessage = null
+                        scope.launch {
+                            val err = onSave(trimmedTitle, artist.trim(), coverAction)
+                            isSaving = false
+                            if (err != null) {
+                                errorMessage = err
+                            }
+                        }
+                    },
+                    enabled = !isSaving,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PulseAccent)
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = str.save,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }

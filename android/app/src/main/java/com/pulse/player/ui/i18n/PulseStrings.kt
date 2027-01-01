@@ -52,7 +52,10 @@ data class PulseStrings(
     val updatingYtDlp: String,
     val updateYtDlpBtn: String,
     val islandTip: String,
-    val nowPlaying: String
+    val nowPlaying: String,
+    val crossfadeTitle: String,
+    val crossfadeOff: String,
+    val crossfadeSecondsFormat: String
 )
 
 fun stringsFor(lang: AppLanguage): PulseStrings = when (lang) {
@@ -95,7 +98,10 @@ fun stringsFor(lang: AppLanguage): PulseStrings = when (lang) {
         updatingYtDlp = "Updating yt-dlp...",
         updateYtDlpBtn = "Update yt-dlp engine",
         islandTip = "Dynamic Island / Live Capsule: supports ColorOS, OxygenOS, Realme UI (Live Alerts), HyperOS (HyperIsland), Samsung One UI (Now Bar), OriginOS (Atomic Island), MagicOS (Magic Capsule), and Android 16. Allow notifications for Pulse Player.",
-        nowPlaying = "NOW PLAYING"
+        nowPlaying = "NOW PLAYING",
+        crossfadeTitle = "Crossfade",
+        crossfadeOff = "Off",
+        crossfadeSecondsFormat = "%ds"
     )
     AppLanguage.RU -> PulseStrings(
         tabMusic = "Музыка",
@@ -136,7 +142,10 @@ fun stringsFor(lang: AppLanguage): PulseStrings = when (lang) {
         updatingYtDlp = "Обновление yt-dlp...",
         updateYtDlpBtn = "Обновить движок yt-dlp",
         islandTip = "Dynamic Island / Live Capsule: поддерживаются ColorOS, OxygenOS, Realme UI (Live Alerts), HyperOS (HyperIsland), Samsung One UI (Now Bar), OriginOS (Atomic Island), MagicOS (Magic Capsule) и Android 16. Разреши уведомления для Pulse Player.",
-        nowPlaying = "СЕЙЧАС ИГРАЕТ"
+        nowPlaying = "СЕЙЧАС ИГРАЕТ",
+        crossfadeTitle = "Кроссфейд",
+        crossfadeOff = "Выкл",
+        crossfadeSecondsFormat = "%d с"
     )
     AppLanguage.ES -> PulseStrings(
         tabMusic = "Música",
@@ -177,7 +186,10 @@ fun stringsFor(lang: AppLanguage): PulseStrings = when (lang) {
         updatingYtDlp = "Actualizando yt-dlp...",
         updateYtDlpBtn = "Actualizar motor yt-dlp",
         islandTip = "Dynamic Island / Live Capsule: compatible con ColorOS, OxygenOS, Realme UI, HyperOS, One UI (Now Bar), OriginOS, MagicOS y Android 16. Activa las notificaciones para Pulse Player.",
-        nowPlaying = "REPRODUCIENDO"
+        nowPlaying = "REPRODUCIENDO",
+        crossfadeTitle = "Fundido cruzado",
+        crossfadeOff = "No",
+        crossfadeSecondsFormat = "%d s"
     )
     AppLanguage.DE -> PulseStrings(
         tabMusic = "Musik",
@@ -218,7 +230,10 @@ fun stringsFor(lang: AppLanguage): PulseStrings = when (lang) {
         updatingYtDlp = "yt-dlp wird aktualisiert...",
         updateYtDlpBtn = "yt-dlp aktualisieren",
         islandTip = "Dynamic Island / Live Capsule: unterstützt ColorOS, OxygenOS, Realme UI, HyperOS, One UI (Now Bar), OriginOS, MagicOS & Android 16. Benachrichtigungen für Pulse Player erlauben.",
-        nowPlaying = "AKTUELLER TITEL"
+        nowPlaying = "AKTUELLER TITEL",
+        crossfadeTitle = "Überblenden",
+        crossfadeOff = "Aus",
+        crossfadeSecondsFormat = "%d s"
     )
     AppLanguage.FR -> PulseStrings(
         tabMusic = "Musique",
@@ -259,6 +274,9 @@ fun stringsFor(lang: AppLanguage): PulseStrings = when (lang) {
         updatingYtDlp = "Mise à jour de yt-dlp...",
         updateYtDlpBtn = "Mettre à jour yt-dlp",
         islandTip = "Dynamic Island / Live Capsule : compatible ColorOS, OxygenOS, Realme UI, HyperOS, One UI (Now Bar), OriginOS, MagicOS et Android 16. Autorisez les notifications pour Pulse Player.",
-        nowPlaying = "EN LECTURE"
+        nowPlaying = "EN LECTURE",
+        crossfadeTitle = "Fondu enchaîné",
+        crossfadeOff = "Désactivé",
+        crossfadeSecondsFormat = "%d s"
     )
 }
